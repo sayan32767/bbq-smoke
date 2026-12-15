@@ -1,0 +1,324 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.join(__dirname, '..');
+const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
+const DATA_FILE = path.join(DATA_DIR, 'db.json');
+const DATABASE_URL = process.env.DATABASE_URL || '';
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+// failClosed: Postgres was requested (DATABASE_URL set) and is required.
+// In production this is always true. In dev/test it is true only when
+// DATABASE_URL is set, so a broken Postgres cannot silently lose data
+// to the local file. The file is used only when DATABASE_URL is empty.
+const failClosed = Boolean(DATABASE_URL);
+
+export const DEFAULT_SETTINGS = {
+  eventName: 'Smoke & Sizzle BBQ',
+  tagline: 'Good food and cold drinks.',
+  description:
+    'A barbecue with friends, fresh off the grill. Bring your personal pass and come hungry.',
+  hostName: '',
+  date: '2026-12-20',
+  startTime: '08:00',
+  endTime: '21:00',
+  venueName: 'Soumya Raj Sarkar Residence',
+  address: 'Nalta Para, Dumdum Cantonment',
+  locationUrl: '',
+  dressCode: 'Come as you are.',
+  rsvpContact: '',
+  passNote: 'One pass per guest. One scan only. No pass, no entry.',
+};
+
+function emptyDb() {
+  return {
+    version: 1,
+    settings: { ...DEFAULT_SETTINGS },
+    guests: [],
+    activity: [],
+    counters: { nextGuest: 1 },
+    admin: { passcodeHash: '', sessionVersion: 0 },
+  };
+}
+
+function normalizeDb(raw) {
+  const fresh = emptyDb();
+  if (!raw || typeof raw !== 'object') return fresh;
+  return {
+    version: 1,
+    settings: { ...DEFAULT_SETTINGS, ...(raw.settings || {}) },
+    guests: Array.isArray(raw.guests) ? raw.guests : [],
+    activity: Array.isArray(raw.activity) ? raw.activity : [],
+    counters: {
+      nextGuest: Number.isFinite(Number(raw.counters?.nextGuest)) && Number(raw.counters.nextGuest) >= 1
+        ? Math.floor(Number(raw.counters.nextGuest))
+        : 1,
+    },
+    admin: {
+      passcodeHash: typeof raw.admin?.passcodeHash === 'string' ? raw.admin.passcodeHash : '',
+      sessionVersion: Number.isFinite(Number(raw.admin?.sessionVersion)) ? Number(raw.admin.sessionVersion) : 0,
+    },
+  };
+}
+
+function loadFileDb() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (!fs.existsSync(DATA_FILE)) return emptyDb();
+  try {
+    return normalizeDb(JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')));
+  } catch {
+    const backup = `${DATA_FILE}.corrupt-${Date.now()}`;
+    try { fs.copyFileSync(DATA_FILE, backup); } catch { /* ignore */ }
+    console.error('Could not read the data file. Starting fresh.');
+    return emptyDb();
+  }
+}
+
+function saveFileDb(state) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const temp = `${DATA_FILE}.tmp-${process.pid}-${Date.now()}`;
+  fs.writeFileSync(temp, JSON.stringify(state, null, 2), 'utf8');
+  fs.renameSync(temp, DATA_FILE);
+}
+
+/* ------------------------------- Postgres layer ------------------------------ */
+
+const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS app_state (
+  id INTEGER PRIMARY KEY,
+  state JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+`;
+
+let pool = null;
+let pgReady = false;
+let pgInitPromise = null;
+
+function getPool() {
+  if (!DATABASE_URL) return null;
+  if (!pool) {
+    // Loaded lazily so the file fallback never needs the driver at import time.
+    throw new Error('Postgres pool not initialised.');
+  }
+  return pool;
+}
+
+function needsSsl(connectionString) {
+  // Render's external URL needs SSL. The internal URL does not.
+  try {
+    const url = new URL(connectionString);
+    const host = url.hostname || '';
+    const isLocal = host.endsWith('.internal') || host === 'localhost' || host === '127.0.0.1' || host === '::1';
+    return !isLocal && host.includes('.');
+  } catch {
+    return false;
+  }
+}
+
+async function initPostgres() {
+  if (pgInitPromise) return pgInitPromise;
+  pgInitPromise = (async () => {
+    const pg = (await import('pg')).default;
+    pool = new pg.Pool({
+      connectionString: DATABASE_URL,
+      ssl: needsSsl(DATABASE_URL) ? { rejectUnauthorized: false } : false,
+      max: 5,
+    });
+    pool.on('error', (err) => {
+      console.error('Postgres connection error:', err.message);
+      pgReady = false;
+    });
+    await pool.query(SCHEMA_SQL);
+
+    const local = loadFileDb();
+    const { rows } = await pool.query('SELECT state FROM app_state WHERE id = 1');
+    if (rows.length === 0) {
+      // First run on Postgres: seed from the local file, if it has data.
+      await pool.query('INSERT INTO app_state (id, state) VALUES (1, $1::jsonb) ON CONFLICT (id) DO NOTHING', [
+        JSON.stringify(normalizeDb(local)),
+      ]);
+    }
+    pgReady = true;
+    return true;
+  })();
+  return pgInitPromise;
+}
+
+async function loadDb() {
+  if (DATABASE_URL) {
+    await initPostgres();
+    const { rows } = await getPool().query('SELECT state FROM app_state WHERE id = 1');
+    return normalizeDb(rows[0]?.state ?? emptyDb());
+  }
+  return loadFileDb();
+}
+
+async function persist(state) {
+  if (DATABASE_URL) {
+    if (!pgReady) {
+      throw new Error('Postgres is not available. Refusing to save to the local file.');
+    }
+    await getPool().query(
+      `INSERT INTO app_state (id, state, updated_at) VALUES (1, $1::jsonb, now())
+       ON CONFLICT (id) DO UPDATE SET state = EXCLUDED.state, updated_at = now()`,
+      [JSON.stringify(state)],
+    );
+    return;
+  }
+  saveFileDb(state);
+}
+
+/* --------------------------------- Live state -------------------------------- */
+
+let db = loadFileDb();
+let saveQueue = Promise.resolve();
+let saveSeq = 0;
+
+export async function initStore() {
+  db = await loadDb();
+  return db;
+}
+
+export function isPostgresRequired() {
+  return failClosed;
+}
+
+let lastSaveError = null;
+
+function enqueuePersist(snapshot, report) {
+  const mySeq = ++saveSeq;
+  saveQueue = saveQueue
+    .catch(() => {})
+    .then(async () => {
+      // Skip stale writes: only the newest queued state matters.
+      if (mySeq < saveSeq) return;
+      try {
+        await persist(snapshot);
+        lastSaveError = null;
+      } catch (error) {
+        lastSaveError = error;
+        console.error('Could not save data.', error.message);
+        if (report) throw error;
+      }
+    });
+  return saveQueue;
+}
+
+function schedulePersist() {
+  // Fire-and-forget for the synchronous helpers. commit() awaits the write.
+  return enqueuePersist(JSON.parse(JSON.stringify(db)));
+}
+
+export async function commit() {
+  const snapshot = JSON.parse(JSON.stringify(db));
+  await enqueuePersist(snapshot, true);
+  // A stale queued write may have failed before this one ran.
+  // Surface it so the route returns a 500, not a false success.
+  if (lastSaveError) throw lastSaveError;
+}
+
+export function getDb() {
+  return db;
+}
+
+export function getSettings() {
+  return db.settings;
+}
+
+export function saveSettings(nextSettings) {
+  db.settings = nextSettings;
+  schedulePersist();
+}
+
+export function getPasscodeHash() {
+  return db.admin?.passcodeHash || '';
+}
+
+export function setPasscodeHash(hash) {
+  if (!db.admin) db.admin = { passcodeHash: '', sessionVersion: 0 };
+  db.admin.passcodeHash = hash;
+  db.admin.sessionVersion = (db.admin.sessionVersion || 0) + 1;
+  schedulePersist();
+  return db.admin.sessionVersion;
+}
+
+export function getSessionVersion() {
+  return db.admin?.sessionVersion || 0;
+}
+
+export function clearDatabase() {
+  const removedGuests = db.guests.length;
+  const removedActivity = db.activity.length;
+  db.guests = [];
+  db.activity = [];
+  db.counters = { nextGuest: 1 };
+  schedulePersist();
+  return { guests: removedGuests, activity: removedActivity };
+}
+
+export function createGuest({ name, email = '', phone = '', note = '' }) {
+  const now = new Date().toISOString();
+  const guest = {
+    id: `BBQ-${String(db.counters.nextGuest).padStart(4, '0')}`,
+    token: crypto.randomBytes(12).toString('base64url'),
+    name,
+    email,
+    phone,
+    note,
+    createdAt: now,
+    updatedAt: now,
+    checkedInAt: null,
+    revokedAt: null,
+  };
+  db.counters.nextGuest += 1;
+  db.guests.push(guest);
+  return guest;
+}
+
+export function findGuestById(id) {
+  return db.guests.find((guest) => guest.id === id);
+}
+
+export function findGuestByToken(token) {
+  return db.guests.find((guest) => guest.token === token);
+}
+
+export function deleteGuest(id) {
+  const index = db.guests.findIndex((guest) => guest.id === id);
+  if (index === -1) return false;
+  db.guests.splice(index, 1);
+  return true;
+}
+
+export function logActivity({ kind, outcome = 'info', guestId = null, guestName = '', message }) {
+  const entry = {
+    id: crypto.randomUUID(),
+    timestamp: new Date().toISOString(),
+    kind,
+    outcome,
+    guestId,
+    guestName,
+    message,
+  };
+  db.activity.unshift(entry);
+  if (db.activity.length > 1500) db.activity.length = 1500;
+  return entry;
+}
+
+export function getStats() {
+  const total = db.guests.length;
+  const revoked = db.guests.filter((guest) => guest.revokedAt).length;
+  const active = total - revoked;
+  const checkedIn = db.guests.filter((guest) => guest.checkedInAt && !guest.revokedAt).length;
+  return {
+    total,
+    active,
+    revoked,
+    checkedIn,
+    waiting: active - checkedIn,
+    attendanceRate: active === 0 ? 0 : Math.round((checkedIn / active) * 100),
+  };
+}

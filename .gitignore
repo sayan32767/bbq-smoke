@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Local settings and secrets
+.env
+.env.*
+!.env.example
+
+# Local app data (Postgres is the store in production)
+data/*.json
+data/*.tmp
+data/*.tmp-*
+
+# Logs and temp files
+*.log
+*.tmp
+
+# Tool folders
+.cloud-attachments/
+.freebuff/
+
+# OS files
+.DS_Store
+Thumbs.db

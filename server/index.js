@@ -1,0 +1,708 @@
+import 'dotenv/config';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import cookieParser from 'cookie-parser';
+import QRCode from 'qrcode';
+import {
+  getDb,
+  getSettings,
+  saveSettings,
+  createGuest,
+  findGuestById,
+  findGuestByToken,
+  deleteGuest,
+  logActivity,
+  getStats,
+  commit,
+  initStore,
+  setPasscodeHash,
+  clearDatabase,
+} from './store.js';
+import {
+  checkPasscode,
+  makePasscodeHash,
+  hasCustomPasscode,
+  clearFailedLogins,
+  clearSessionCookie,
+  issueSessionCookie,
+  isUsingDefaultPasscode,
+  loginRateLimited,
+  recordFailedLogin,
+  requireAdmin,
+  verifySessionCookie,
+} from './auth.js';
+import { csvToGuests, guestsToCsv } from './csv.js';
+import { buildIcs, buildQrPayload, formatTimeRange, parseScanPayload, streamPassesPdf } from './passes.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.join(__dirname, '..');
+const PORT = Number(process.env.PORT) || 4000;
+const HOST = process.env.HOST || '0.0.0.0';
+const isProduction = process.env.NODE_ENV === 'production';
+const app = express();
+
+// Express 4 does not catch rejected promises from async handlers.
+// Wrap every async route so a database error returns a 500 fast
+// instead of leaving the request hanging.
+function asyncHandler(fn) {
+  return (req, res, next) => {
+    Promise.resolve(fn(req, res, next)).catch(next);
+  };
+}
+
+app.disable('x-powered-by');
+app.use(express.json({ limit: '1mb' }));
+app.use(cookieParser());
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  next();
+});
+
+function cleanString(value, max) {
+  if (typeof value !== 'string') return '';
+  return value.trim().slice(0, max);
+}
+
+function cleanEmail(value) {
+  return cleanString(value, 160).toLowerCase();
+}
+
+function isValidEmail(email) {
+  return !email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function normalizePhoneKey(phone) {
+  return String(phone || '').replace(/\D/g, '');
+}
+
+function duplicateGuestMessage(guests, email, phone, ignoreId = null) {
+  const phoneKey = normalizePhoneKey(phone);
+  for (const guest of guests) {
+    if (ignoreId && guest.id === ignoreId) continue;
+    if (email && guest.email && guest.email.toLowerCase() === email) {
+      return `A pass already exists for ${guest.name} with this email address.`;
+    }
+    if (phoneKey.length >= 6 && guest.phone && normalizePhoneKey(guest.phone) === phoneKey) {
+      return `A pass already exists for ${guest.name} with this phone number.`;
+    }
+  }
+  return null;
+}
+
+function isValidDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+function validateSettings(input) {
+  const current = getSettings();
+  const pick = (key, max) => (input[key] === undefined ? current[key] : cleanString(input[key], max));
+
+  const next = {
+    eventName: pick('eventName', 60),
+    tagline: pick('tagline', 140),
+    description: pick('description', 700),
+    hostName: pick('hostName', 80),
+    date: pick('date', 10),
+    startTime: pick('startTime', 5),
+    endTime: pick('endTime', 5),
+    venueName: pick('venueName', 100),
+    address: pick('address', 220),
+    locationUrl: pick('locationUrl', 500),
+    dressCode: pick('dressCode', 100),
+    rsvpContact: pick('rsvpContact', 120),
+    passNote: pick('passNote', 220),
+  };
+
+  if (!next.eventName) return { error: 'Event name is required.' };
+  if (next.date && !isValidDate(next.date)) return { error: 'Event date is not valid.' };
+  if (next.startTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(next.startTime)) return { error: 'Start time is not valid.' };
+  if (next.endTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(next.endTime)) return { error: 'End time is not valid.' };
+  if (next.startTime && next.endTime && next.endTime <= next.startTime) {
+    return { error: 'End time must be after the start time.' };
+  }
+  if (next.locationUrl && !/^https?:\/\/[^\s]+$/i.test(next.locationUrl)) {
+    return { error: 'Map link must start with http:// or https://.' };
+  }
+  return { settings: next };
+}
+
+function guestStatus(guest) {
+  if (guest.revokedAt) return 'revoked';
+  if (guest.checkedInAt) return 'checked_in';
+  return 'waiting';
+}
+
+function publicPass(guest) {
+  return {
+    id: guest.id,
+    name: guest.name,
+    token: guest.token,
+    checkedInAt: guest.checkedInAt,
+    status: guestStatus(guest),
+  };
+}
+
+function adminGuest(guest) {
+  return {
+    ...guest,
+    status: guestStatus(guest),
+    passPath: `/pass/${guest.token}`,
+    pdfUrl: `/api/pass/${guest.token}/pdf`,
+  };
+}
+
+function originFor(req) {
+  return `${req.protocol}://${req.get('host')}`;
+}
+
+function previewPayload(raw) {
+  return String(raw || '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60);
+}
+
+/* ---------------------------------- Public --------------------------------- */
+
+app.get('/api/health', (req, res) => res.json({ ok: true }));
+
+app.get('/api/event', (req, res) => {
+  res.json({ event: getSettings() });
+});
+
+app.get('/api/event/calendar.ics', (req, res) => {
+  const ics = buildIcs(getSettings(), originFor(req));
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="bbq-party.ics"');
+  res.send(ics);
+});
+
+app.get('/api/pass/:token', asyncHandler(async (req, res, next) => {
+  try {
+    const guest = findGuestByToken(req.params.token);
+    if (!guest) return res.status(404).json({ error: 'We could not find a pass with this code.' });
+    if (guest.revokedAt) {
+      return res.status(410).json({ error: 'This pass has been revoked. Please contact the event team.' });
+    }
+
+    const settings = getSettings();
+    const qrDataUrl = await QRCode.toDataURL(buildQrPayload(guest, settings.eventName), {
+      width: 520,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#1E2B24', light: '#FFFFFF' },
+    });
+
+    return res.json({
+      guest: publicPass(guest),
+      event: settings,
+      qrDataUrl,
+      pdfUrl: `/api/pass/${guest.token}/pdf`,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}));
+
+app.get('/api/pass/:token/pdf', asyncHandler(async (req, res, next) => {
+  const guest = findGuestByToken(req.params.token);
+  if (!guest) return res.status(404).json({ error: 'We could not find a pass with this code.' });
+  if (guest.revokedAt) return res.status(410).json({ error: 'This pass has been revoked.' });
+
+  try {
+    const safeName = guest.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'guest';
+    await streamPassesPdf(res, [guest], getSettings(), `bbq-pass-${safeName}-${guest.id}.pdf`);
+    return undefined;
+  } catch (error) {
+    return next(error);
+  }
+}));
+
+/* ----------------------------------- Auth ---------------------------------- */
+
+app.post('/api/admin/login', asyncHandler(async (req, res) => {
+  const ip = req.ip || 'unknown';
+  if (loginRateLimited(ip)) {
+    return res.status(429).json({ error: 'Too many attempts. Wait 10 minutes, then try again.' });
+  }
+
+  const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
+  if (!checkPasscode(passcode)) {
+    recordFailedLogin(ip);
+    return res.status(401).json({ error: 'That passcode is not correct.' });
+  }
+
+  clearFailedLogins(ip);
+  issueSessionCookie(res);
+  return res.json({ authenticated: true });
+}));
+
+app.post('/api/admin/logout', (req, res) => {
+  clearSessionCookie(res);
+  res.json({ authenticated: false });
+});
+
+app.get('/api/admin/session', (req, res) => {
+  res.json({ authenticated: verifySessionCookie(req) });
+});
+
+/* ----------------------------------- Admin --------------------------------- */
+
+app.use('/api/admin', requireAdmin);
+
+app.get('/api/admin/overview', (req, res) => {
+  const db = getDb();
+  const origin = originFor(req);
+  res.json({
+    settings: getSettings(),
+    stats: getStats(),
+    recentActivity: db.activity.slice(0, 7),
+    recentGuests: db.guests.slice(-5).reverse().map((guest) => adminGuest(guest, origin)),
+    serverNow: new Date().toISOString(),
+  });
+});
+
+app.get('/api/admin/guests', (req, res) => {
+  const origin = originFor(req);
+  const guests = [...getDb().guests].reverse().map((guest) => adminGuest(guest, origin));
+  res.json({ guests, stats: getStats() });
+});
+
+app.post('/api/admin/guests', asyncHandler(async (req, res) => {
+  const name = cleanString(req.body?.name, 80);
+  const email = cleanEmail(req.body?.email);
+  const phone = cleanString(req.body?.phone, 40);
+  const note = cleanString(req.body?.note, 200);
+
+  if (!name) return res.status(400).json({ error: 'Guest name is required.' });
+  if (!isValidEmail(email)) return res.status(400).json({ error: 'Email address looks invalid.' });
+
+  const duplicate = duplicateGuestMessage(getDb().guests, email, phone);
+  if (duplicate) return res.status(409).json({ error: duplicate });
+
+  const guest = createGuest({ name, email, phone, note });
+  logActivity({
+    kind: 'guest',
+    outcome: 'info',
+    guestId: guest.id,
+    guestName: guest.name,
+    message: 'Guest added and pass created.',
+  });
+  await commit();
+
+  return res.status(201).json({ guest: adminGuest(guest, originFor(req)), stats: getStats() });
+}));
+
+app.post('/api/admin/guests/import', asyncHandler(async (req, res) => {
+  const csv = typeof req.body?.csv === 'string' ? req.body.csv : '';
+  if (!csv.trim()) return res.status(400).json({ error: 'Choose a CSV file or paste CSV text first.' });
+  if (csv.length > 300000) return res.status(413).json({ error: 'That CSV is too large. Import 500 guests or fewer at a time.' });
+
+  const parsed = csvToGuests(csv);
+  if (parsed.error) return res.status(400).json({ error: parsed.error });
+
+  const guests = getDb().guests;
+  const seenEmails = new Set(guests.filter((guest) => guest.email).map((guest) => guest.email.toLowerCase()));
+  const seenPhones = new Set(guests.filter((guest) => normalizePhoneKey(guest.phone).length >= 6).map((guest) => normalizePhoneKey(guest.phone)));
+  const imported = [];
+  const skipped = [...parsed.skipped];
+  const MAX_IMPORT = 500;
+
+  for (const candidate of parsed.guests) {
+    if (imported.length >= MAX_IMPORT) {
+      skipped.push({ row: '—', name: candidate.name, reason: 'Import limit of 500 guests reached' });
+      continue;
+    }
+    const phoneKey = normalizePhoneKey(candidate.phone);
+    if (candidate.email && seenEmails.has(candidate.email)) {
+      skipped.push({ row: '—', name: candidate.name, reason: 'Email already has a pass' });
+      continue;
+    }
+    if (phoneKey.length >= 6 && seenPhones.has(phoneKey)) {
+      skipped.push({ row: '—', name: candidate.name, reason: 'Phone number already has a pass' });
+      continue;
+    }
+
+    const guest = createGuest(candidate);
+    imported.push(guest);
+    if (candidate.email) seenEmails.add(candidate.email);
+    if (phoneKey.length >= 6) seenPhones.add(phoneKey);
+  }
+
+  if (imported.length > 0) {
+    logActivity({
+      kind: 'guest',
+      outcome: 'info',
+      message: `Imported ${imported.length} guest${imported.length === 1 ? '' : 's'} from CSV. ${skipped.length} row${skipped.length === 1 ? '' : 's'} skipped.`,
+    });
+    await commit();
+  }
+
+  return res.json({
+    importedCount: imported.length,
+    skippedCount: skipped.length,
+    imported: imported.map((guest) => ({ id: guest.id, name: guest.name })),
+    skipped,
+    stats: getStats(),
+  });
+}));
+
+app.get('/api/admin/guests/export.csv', (req, res) => {
+  const origin = originFor(req);
+  const guests = getDb().guests;
+  let csv = guestsToCsv(guests);
+  // Replace the empty final column with each guest's pass link.
+  const lines = csv.split('\r\n');
+  if (lines.length > 1) {
+    const rebuilt = [lines[0]];
+    guests.forEach((guest, index) => {
+      const line = lines[index + 1];
+      if (line === undefined) return;
+      rebuilt.push(line.endsWith(',') ? `${line}${escapeCsvValue(`${origin}/pass/${guest.token}`)}` : line);
+    });
+    csv = `${rebuilt.join('\r\n')}\r\n`;
+  }
+
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="bbq-guest-list.csv"');
+  res.send(csv);
+});
+
+function escapeCsvValue(value) {
+  const text = String(value ?? '');
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+app.get('/api/admin/passes.pdf', asyncHandler(async (req, res, next) => {
+  const guests = getDb().guests.filter((guest) => !guest.revokedAt);
+  try {
+    await streamPassesPdf(res, guests, getSettings(), 'bbq-guest-passes.pdf');
+    return undefined;
+  } catch (error) {
+    return next(error);
+  }
+}));
+
+async function updateGuest(req, res, next) {
+  const guest = findGuestById(req.params.id);
+  if (!guest) return res.status(404).json({ error: 'Guest not found.' });
+
+  const changed = [];
+  const now = new Date().toISOString();
+
+  if (req.body?.name !== undefined) {
+    const name = cleanString(req.body.name, 80);
+    if (!name) return res.status(400).json({ error: 'Guest name is required.' });
+    if (name !== guest.name) {
+      guest.name = name;
+      changed.push('name');
+    }
+  }
+
+  let nextEmail = guest.email;
+  let nextPhone = guest.phone;
+  if (req.body?.email !== undefined) nextEmail = cleanEmail(req.body.email);
+  if (req.body?.phone !== undefined) nextPhone = cleanString(req.body.phone, 40);
+  if (!isValidEmail(nextEmail)) return res.status(400).json({ error: 'Email address looks invalid.' });
+  if (nextEmail !== guest.email || nextPhone !== guest.phone) {
+    const duplicate = duplicateGuestMessage(getDb().guests, nextEmail, nextPhone, guest.id);
+    if (duplicate) return res.status(409).json({ error: duplicate });
+    guest.email = nextEmail;
+    guest.phone = nextPhone;
+    changed.push('contact details');
+  }
+
+  if (req.body?.note !== undefined) {
+    const note = cleanString(req.body.note, 200);
+    if (note !== guest.note) {
+      guest.note = note;
+      changed.push('note');
+    }
+  }
+
+  if (req.body?.revoked !== undefined) {
+    const shouldRevoke = Boolean(req.body.revoked);
+    if (shouldRevoke && !guest.revokedAt) {
+      guest.revokedAt = now;
+      logActivity({
+        kind: 'pass',
+        outcome: 'denied',
+        guestId: guest.id,
+        guestName: guest.name,
+        message: 'Pass revoked. It can no longer enter.',
+      });
+    } else if (!shouldRevoke && guest.revokedAt) {
+      guest.revokedAt = null;
+      logActivity({
+        kind: 'pass',
+        outcome: 'info',
+        guestId: guest.id,
+        guestName: guest.name,
+        message: 'Pass restored. It can be used at the gate again.',
+      });
+    }
+  }
+
+  if (changed.length > 0) {
+    guest.updatedAt = now;
+    logActivity({
+      kind: 'guest',
+      outcome: 'info',
+      guestId: guest.id,
+      guestName: guest.name,
+      message: 'Guest details updated.',
+    });
+  }
+
+  await commit();
+  return res.json({ guest: adminGuest(guest, originFor(req)), stats: getStats() });
+}
+
+app.patch('/api/admin/guests/:id', asyncHandler(updateGuest));
+
+app.delete('/api/admin/guests/:id', asyncHandler(async (req, res) => {
+  const guest = findGuestById(req.params.id);
+  if (!guest) return res.status(404).json({ error: 'Guest not found.' });
+
+  deleteGuest(guest.id);
+  logActivity({
+    kind: 'guest',
+    outcome: 'info',
+    guestId: guest.id,
+    guestName: guest.name,
+    message: 'Guest and pass deleted.',
+  });
+  await commit();
+  res.json({ deleted: true, stats: getStats() });
+}));
+
+app.post('/api/admin/guests/:id/checkin', asyncHandler(async (req, res) => {
+  const guest = findGuestById(req.params.id);
+  if (!guest) return res.status(404).json({ error: 'Guest not found.' });
+  if (guest.revokedAt) return res.status(409).json({ code: 'revoked', error: 'This pass is revoked. Restore the pass before check-in.' });
+  if (guest.checkedInAt) {
+    return res.status(409).json({ code: 'already_checked_in', checkedInAt: guest.checkedInAt, error: 'This guest is already checked in.' });
+  }
+
+  guest.checkedInAt = new Date().toISOString();
+  guest.updatedAt = guest.checkedInAt;
+  const entry = logActivity({
+    kind: 'manual',
+    outcome: 'admitted',
+    guestId: guest.id,
+    guestName: guest.name,
+    message: 'Admitted by manual check-in.',
+  });
+  await commit();
+  res.json({ guest: adminGuest(guest, originFor(req)), admitted: true, checkedInAt: guest.checkedInAt, activity: entry, stats: getStats() });
+}));
+
+app.post('/api/admin/guests/:id/undo-checkin', asyncHandler(async (req, res) => {
+  const guest = findGuestById(req.params.id);
+  if (!guest) return res.status(404).json({ error: 'Guest not found.' });
+  if (!guest.checkedInAt) return res.status(400).json({ error: 'This guest is not checked in.' });
+
+  guest.checkedInAt = null;
+  guest.updatedAt = new Date().toISOString();
+  logActivity({
+    kind: 'manual',
+    outcome: 'info',
+    guestId: guest.id,
+    guestName: guest.name,
+    message: 'Check-in undone. Pass is waiting again.',
+  });
+  await commit();
+  res.json({ guest: adminGuest(guest, originFor(req)), stats: getStats() });
+}));
+
+app.post('/api/admin/scan', asyncHandler(async (req, res) => {
+  const raw = typeof req.body?.payload === 'string' ? req.body.payload : '';
+  const parsed = parseScanPayload(raw);
+  const guest = parsed.token ? findGuestByToken(parsed.token) : null;
+  const eventName = getSettings().eventName;
+
+  if (!guest) {
+    const preview = previewPayload(raw);
+    logActivity({
+      kind: 'scan',
+      outcome: 'denied',
+      message: preview ? `Invalid pass scanned: "${preview}"` : 'Invalid or empty pass scanned.',
+    });
+    await commit();
+    return res.json({
+      result: 'invalid',
+      admitted: false,
+      message: 'Invalid pass. No guest matches this code. Deny entry.',
+      stats: getStats(),
+    });
+  }
+
+  if (guest.revokedAt) {
+    const entry = logActivity({
+      kind: 'scan',
+      outcome: 'denied',
+      guestId: guest.id,
+      guestName: guest.name,
+      message: 'Pass is revoked. Entry denied.',
+    });
+    await commit();
+    return res.json({
+      result: 'revoked',
+      admitted: false,
+      guest: publicPass(guest),
+      message: 'This pass was revoked. Deny entry.',
+      activity: entry,
+      stats: getStats(),
+    });
+  }
+
+  if (guest.checkedInAt) {
+    const entry = logActivity({
+      kind: 'scan',
+      outcome: 'denied',
+      guestId: guest.id,
+      guestName: guest.name,
+      message: 'Pass already used. Entry denied.',
+    });
+    await commit();
+    return res.json({
+      result: 'already_checked_in',
+      admitted: false,
+      guest: publicPass(guest),
+      checkedInAt: guest.checkedInAt,
+      message: 'This pass was already scanned. Do not admit again.',
+      activity: entry,
+      stats: getStats(),
+    });
+  }
+
+  guest.checkedInAt = new Date().toISOString();
+  guest.updatedAt = guest.checkedInAt;
+  const entry = logActivity({
+    kind: 'scan',
+    outcome: 'admitted',
+    guestId: guest.id,
+    guestName: guest.name,
+    message: `${eventName}: admitted at the gate.`,
+  });
+  await commit();
+  return res.json({
+    result: 'admitted',
+    admitted: true,
+    guest: publicPass(guest),
+    checkedInAt: guest.checkedInAt,
+    message: 'Valid pass. Welcome in!',
+    activity: entry,
+    stats: getStats(),
+  });
+}));
+
+app.get('/api/admin/activity', (req, res) => {
+  const limit = Math.min(Math.max(Number(req.query.limit) || 250, 1), 1000);
+  const outcome = req.query.outcome;
+  let entries = getDb().activity;
+  if (outcome === 'admitted' || outcome === 'denied' || outcome === 'info') {
+    entries = entries.filter((entry) => entry.outcome === outcome);
+  }
+  res.json({ activity: entries.slice(0, limit), total: getDb().activity.length });
+});
+
+app.get('/api/admin/settings', (req, res) => {
+  res.json({ settings: getSettings() });
+});
+
+app.put('/api/admin/settings', asyncHandler(async (req, res) => {
+  const result = validateSettings(req.body || {});
+  if (result.error) return res.status(400).json({ error: result.error });
+
+  const before = JSON.stringify(getSettings());
+  const after = JSON.stringify(result.settings);
+  saveSettings(result.settings);
+  if (before !== after) {
+    logActivity({ kind: 'settings', outcome: 'info', message: 'Event details updated.' });
+  }
+  await commit();
+  return res.json({ settings: getSettings() });
+}));
+
+app.post('/api/admin/passcode', asyncHandler(async (req, res) => {
+  const ip = req.ip || 'unknown';
+  if (loginRateLimited(ip)) {
+    return res.status(429).json({ error: 'Too many attempts. Wait 10 minutes, then try again.' });
+  }
+  const currentPasscode = typeof req.body?.currentPasscode === 'string' ? req.body.currentPasscode : '';
+  const newPasscode = typeof req.body?.newPasscode === 'string' ? req.body.newPasscode.trim() : '';
+  if (!checkPasscode(currentPasscode)) {
+    recordFailedLogin(ip);
+    return res.status(401).json({ error: 'Your current passcode is not correct.' });
+  }
+  clearFailedLogins(ip);
+  if (newPasscode.length < 8) {
+    return res.status(400).json({ error: 'The new passcode must be at least 8 characters.' });
+  }
+  if (newPasscode.length > 200) {
+    return res.status(400).json({ error: 'The new passcode is too long.' });
+  }
+  setPasscodeHash(makePasscodeHash(newPasscode));
+  await commit();
+  issueSessionCookie(res);
+  return res.json({ ok: true, customPasscode: hasCustomPasscode() });
+}));
+
+app.post('/api/admin/clear-database', asyncHandler(async (req, res) => {
+  const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
+  if (!checkPasscode(passcode)) {
+    return res.status(401).json({ error: 'That passcode is not correct. Nothing was cleared.' });
+  }
+  const removed = clearDatabase();
+  logActivity({ kind: 'settings', outcome: 'info', message: 'Database cleared. All guests and activity were removed.' });
+  await commit();
+  issueSessionCookie(res);
+  return res.json({ ok: true, removedGuests: removed.guests, removedActivity: removed.activity });
+}));
+
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: 'API route not found.' });
+});
+
+/* ------------------------------- Static build ------------------------------ */
+
+if (isProduction) {
+  const dist = path.join(ROOT, 'dist');
+  if (fs.existsSync(dist)) {
+    app.use(express.static(dist, { index: false, maxAge: '1h' }));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api/')) return next();
+      return res.sendFile(path.join(dist, 'index.html'));
+    });
+  }
+}
+
+// eslint-disable-next-line no-unused-vars
+app.use((error, req, res, next) => {
+  console.error(error);
+  if (res.headersSent) return res.end();
+  if (error?.type === 'entity.too.large') return res.status(413).json({ error: 'Request is too large.' });
+  return res.status(500).json({ error: 'Something went wrong on the server. Please try again.' });
+});
+
+initStore()
+  .then(() => {
+    app.listen(PORT, HOST, () => {
+      if (isUsingDefaultPasscode()) {
+        console.warn('No admin passcode is set. Set one before you use the site.');
+      }
+    });
+  })
+  .catch((error) => {
+    console.error('Could not start the server.', error.message);
+    process.exit(1);
+  });
