@@ -100,6 +100,11 @@ let pool = null;
 let pgReady = false;
 let pgInitPromise = null;
 
+// Last state this process loaded or saved. The merge in persist()
+// compares the database copy to this base: anything the other server
+// changed since the base is kept; anything only we changed is kept.
+let baseDb = null;
+
 function getPool() {
   if (!DATABASE_URL) return null;
   if (!pool) {
@@ -164,14 +169,39 @@ async function persist(state) {
     if (!pgReady) {
       throw new Error('Postgres is not available. Refusing to save to the local file.');
     }
+    // Shared DB: another server (local or production) may have saved
+    // after our last load. Re-read the database and three-way merge it
+    // into our snapshot, so this write cannot erase the other server's
+    // guests, revokes, edits, check-ins, settings, or passcode changes.
+    const { rows } = await getPool().query('SELECT state FROM app_state WHERE id = 1');
+    const fresh = rows[0]?.state;
+    if (fresh && typeof fresh === 'object') {
+      const merged = mergeExternal(fresh, state, baseDb);
+      if (merged !== state) {
+        // Keep the live state in sync with what we are about to write.
+        db = merged;
+      }
+      state = merged;
+    }
     await getPool().query(
       `INSERT INTO app_state (id, state, updated_at) VALUES (1, $1::jsonb, now())
        ON CONFLICT (id) DO UPDATE SET state = EXCLUDED.state, updated_at = now()`,
       [JSON.stringify(state)],
     );
+    baseDb = JSON.parse(JSON.stringify(state));
     return;
   }
-  saveFileDb(state);
+  const merged = mergeWithFile(state);
+  saveFileDb(merged);
+  baseDb = JSON.parse(JSON.stringify(merged));
+  // The merged state may include the other process's guests. Keep the
+  // live state in sync, but never clobber newer in-memory unsaved
+  // changes: saveQueue writes are serialised, so db may be ahead of
+  // the snapshot we just saved. Only adopt the merge when the live
+  // state still equals the snapshot up to this write.
+  if (db === merged || JSON.stringify(db) === JSON.stringify(state)) {
+    db = merged;
+  }
 }
 
 /* --------------------------------- Live state -------------------------------- */
@@ -180,8 +210,154 @@ let db = loadFileDb();
 let saveQueue = Promise.resolve();
 let saveSeq = 0;
 
+// File mode with one process: merge is a no-op in practice because the
+// file on disk equals the base. With two processes on one file (the
+// shared-database test), the same three-way merge protects the other
+// process's changes. loadFileDb() normalises, so the merge always
+// works on comparable shapes.
+function mergeWithFile(ours) {
+  try {
+    return mergeExternal(loadFileDb(), ours, baseDb);
+  } catch {
+    return ours;
+  }
+}
+
+// Three-way merge for the shared database (local + production).
+// base = last state this process loaded or saved.
+// fresh = current database state, possibly written by the other server.
+// ours = the state we are about to save.
+// - Guests: if only we changed a guest, keep ours. If only the other
+//   side changed it, keep theirs. A delete by either side stays
+//   deleted, even if the other side edited the guest after the base.
+//   New guests from either side are kept.
+// - A check-in never gets undone in a merge: if either side has
+//   checkedInAt on a guest, the merged guest keeps the earliest time.
+//   A later undo on a fresh base still works (the other side did not
+//   change the guest since the base, so our copy wins).
+// - Settings and passcode fields follow the same rule per value:
+//   we changed it -> keep ours; only they changed it -> keep theirs;
+//   both changed it differently -> ours wins.
+// - Activity is unioned by id, newest first.
+// - The pass counter only rises, so pass IDs never clash.
+function mergeSettings(base, fresh, ours) {
+  const out = { ...fresh.settings };
+  for (const key of Object.keys(DEFAULT_SETTINGS)) {
+    const baseVal = base?.settings?.[key];
+    const freshVal = fresh.settings?.[key];
+    const ourVal = ours.settings?.[key];
+    out[key] = ourVal !== baseVal ? ourVal : freshVal;
+  }
+  return out;
+}
+
+function mergeAdmin(base, fresh, ours) {
+  const out = { ...(fresh.admin || {}) };
+  const fields = ['passcodeHash', 'sessionVersion', 'mailPasscodeHash', 'mailVersion'];
+  for (const f of fields) {
+    const baseVal = base?.admin?.[f];
+    const freshVal = fresh.admin?.[f];
+    const ourVal = ours.admin?.[f];
+    out[f] = ourVal !== baseVal ? ourVal : freshVal;
+  }
+  return out;
+}
+
+function guestChanged(a, b) {
+  if (!a || !b) return a !== b;
+  return JSON.stringify(a) !== JSON.stringify(b);
+}
+
+function mergeExternal(freshRaw, ours, baseRaw) {
+  const fresh = normalizeDb(freshRaw);
+  const base = baseRaw ? normalizeDb(baseRaw) : emptyDb();
+
+  const baseById = new Map((base.guests || []).map((g) => [g.id, g]));
+  const freshById = new Map((fresh.guests || []).map((g) => [g.id, g]));
+
+  const guests = [];
+  const seen = new Set();
+
+  for (const ourGuest of ours.guests || []) {
+    seen.add(ourGuest.id);
+    const baseGuest = baseById.get(ourGuest.id);
+    const freshGuest = freshById.get(ourGuest.id);
+    const weChanged = guestChanged(ourGuest, baseGuest);
+    const theyChanged = guestChanged(freshGuest, baseGuest);
+
+    if (!freshGuest) {
+      // The guest is missing from the database copy.
+      // - In the base: the other side deleted it. A delete beats an edit.
+      // - Not in the base: it is new in our copy (we just created it).
+      //   The database copy simply predates our write. Keep it.
+      if (baseGuest) continue;
+      guests.push(ourGuest);
+      continue;
+    }
+    if (!theyChanged) {
+      guests.push(ourGuest);
+    } else if (!weChanged) {
+      guests.push(freshGuest);
+    } else if (JSON.stringify(ourGuest) === JSON.stringify(freshGuest)) {
+      guests.push(ourGuest);
+    } else {
+      // Both changed it. Start from our copy, then never undo a check-in.
+      const mergedGuest = { ...ourGuest };
+      if (ourGuest.checkedInAt && freshGuest.checkedInAt) {
+        mergedGuest.checkedInAt = ourGuest.checkedInAt < freshGuest.checkedInAt
+          ? ourGuest.checkedInAt
+          : freshGuest.checkedInAt;
+      } else if (freshGuest.checkedInAt) {
+        mergedGuest.checkedInAt = freshGuest.checkedInAt;
+      }
+      guests.push(mergedGuest);
+    }
+  }
+
+  for (const freshGuest of fresh.guests) {
+    if (seen.has(freshGuest.id)) continue;
+    // Not in our copy. Keep it unless we deleted it after the base.
+    // A guest that was in the base and is gone from our copy was
+    // deleted by us on purpose. A guest never in the base is new
+    // from the other server and is kept.
+    if (baseById.has(freshGuest.id)) continue;
+    guests.push(freshGuest);
+  }
+
+  const actIds = new Set((ours.activity || []).map((a) => a.id));
+  const activity = [...(ours.activity || [])];
+  for (const a of fresh.activity) {
+    if (!actIds.has(a.id)) {
+      activity.push(a);
+    }
+  }
+  activity.sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+  if (activity.length > 1500) activity.length = 1500;
+
+  return {
+    version: 1,
+    settings: mergeSettings(base, fresh, ours),
+    guests,
+    activity,
+    counters: {
+      nextGuest: Math.max(ours.counters?.nextGuest || 1, fresh.counters?.nextGuest || 1),
+    },
+    admin: mergeAdmin(base, fresh, ours),
+  };
+}
+
 export async function initStore() {
   db = await loadDb();
+  baseDb = JSON.parse(JSON.stringify(db));
+  return db;
+}
+
+// Both servers share one database. Reload the in-memory state before
+// each API request so a change made by the other server is visible
+// here. Runs in Postgres mode and file mode alike.
+export async function refreshDb() {
+  db = await loadDb();
+  baseDb = JSON.parse(JSON.stringify(db));
   return db;
 }
 

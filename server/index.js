@@ -22,6 +22,7 @@ import {
   setMailPasscodeHash,
   markPassEmailed,
   clearDatabase,
+  refreshDb,
 } from './store.js';
 import {
   checkPasscode,
@@ -70,6 +71,14 @@ app.use((req, res, next) => {
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   next();
 });
+
+// Shared database: refresh state from Postgres before each API request
+// so changes made by the other server (local or production) are visible.
+app.use('/api', asyncHandler(async (req, res, next) => {
+  if (req.path === '/health') return next();
+  await refreshDb();
+  return next();
+}));
 
 function cleanString(value, max) {
   if (typeof value !== 'string') return '';
