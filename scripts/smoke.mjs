@@ -136,18 +136,18 @@ async function run() {
   const sofia = res.data.guests.find((guest) => guest.name === 'Sofia Alvarez');
   assert(arjun && sofia, 'imported guests are in the list');
 
-  // Public pass page and PDF.
+  // Public pass page and image.
   res = await request(`/api/pass/${maya.token}`, { auth: false });
   expectEqual(res.status, 200, 'public pass loads');
   assert(res.data.qrDataUrl.startsWith('data:image/png;base64,'), 'pass includes a QR image');
   expectEqual(res.data.guest.name, 'Maya Fernandes', 'pass shows the guest name');
 
-  let rawRes = await request(`/api/pass/${maya.token}/pdf`, { auth: false, raw: true });
-  expectEqual(rawRes.status, 200, 'single pass PDF downloads');
-  assert((rawRes.headers.get('content-type') || '').includes('application/pdf'), 'single pass is a PDF');
+  let rawRes = await request(`/api/pass/${maya.token}/png`, { auth: false, raw: true });
+  expectEqual(rawRes.status, 200, 'single pass image downloads');
+  assert((rawRes.headers.get('content-type') || '').includes('image/png'), 'single pass is a PNG image');
   let buffer = Buffer.from(await rawRes.arrayBuffer());
-  assert(buffer.subarray(0, 5).toString() === '%PDF-', 'single pass PDF has a PDF header');
-  assert(buffer.length > 5000, 'single pass PDF has content');
+  assert(buffer.subarray(1, 4).toString() === 'PNG', 'single pass image has a PNG header');
+  assert(buffer.length > 5000, 'single pass image has content');
 
   // Scan the exact QR payload encoded in the pass.
   const qrPayload = JSON.stringify({
@@ -193,12 +193,12 @@ async function run() {
   res = await request(`/api/pass/${sofia.token}`, { auth: false });
   expectEqual(res.status, 410, 'revoked pass page is blocked');
 
-  // Bulk PDF and CSV export.
-  rawRes = await request('/api/admin/passes.pdf', { raw: true });
-  expectEqual(rawRes.status, 200, 'bulk passes PDF downloads');
+  // Bulk images ZIP and CSV export.
+  rawRes = await request('/api/admin/passes.zip', { raw: true });
+  expectEqual(rawRes.status, 200, 'bulk pass images ZIP downloads');
   buffer = Buffer.from(await rawRes.arrayBuffer());
-  assert(buffer.subarray(0, 5).toString() === '%PDF-', 'bulk PDF has a PDF header');
-  assert(buffer.length > 10000, 'bulk PDF has content');
+  assert(buffer.subarray(0, 2).toString() === 'PK', 'bulk ZIP has a ZIP header');
+  assert(buffer.length > 10000, 'bulk ZIP has content');
 
   rawRes = await request('/api/admin/guests/export.csv', { raw: true });
   expectEqual(rawRes.status, 200, 'CSV export downloads');

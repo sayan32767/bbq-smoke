@@ -1,3 +1,7 @@
+// Mail sending is local-only. Vite replaces import.meta.env.DEV at build time:
+// true for `vite dev`, false for the production build served on Render.
+export const MAIL_UI_AVAILABLE = import.meta.env.DEV;
+
 export class ApiError extends Error {
   constructor(message, status = 0, data = null) {
     super(message);
@@ -126,6 +130,36 @@ export function extractPassCode(input) {
     // Fall through and treat the text as a plain code.
   }
   return value;
+}
+
+export function eventLocationLabel(event) {
+  const name = String(event?.venueName || '').trim();
+  const address = String(event?.address || '').trim();
+  if (name && address && name !== address) return `${name}, ${address}`;
+  return name || address || 'Location to be announced';
+}
+
+export function googleCalendarUrl(event, passUrl = '') {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(event?.date || '') ? event.date.replace(/-/g, '') : '';
+  if (!date) return '';
+  const start = `${date}T${(event.startTime || '08:00').replace(':', '')}00`;
+  const end = `${date}T${(event.endTime || '21:00').replace(':', '')}00`;
+  const title = encodeURIComponent(event.eventName || 'Smoke & Sizzle BBQ');
+  const location = encodeURIComponent(eventLocationLabel(event));
+  const details = encodeURIComponent([
+    event.description || event.tagline || '',
+    'Bring your personal pass. One pass admits one guest, once.',
+    passUrl || '',
+  ].filter(Boolean).join('\n'));
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${start}/${end}&details=${details}&location=${location}`;
+}
+
+export function mapLinkFor(event) {
+  const url = String(event?.locationUrl || '').trim();
+  if (/^https?:\/\//i.test(url)) return url;
+  const place = eventLocationLabel(event);
+  if (!place || place === 'Location to be announced') return '';
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
 }
 
 export async function copyText(text) {

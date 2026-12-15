@@ -2,17 +2,33 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  CalendarPlus,
   Check,
+  Clock,
   Copy,
   Download,
+  ExternalLink,
   LockKeyhole,
   MapPin,
+  Navigation,
   Printer,
   ShieldCheck,
+  Shirt,
+  Ticket,
 } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import { useToast } from '../components/Toast.jsx';
-import { api, ApiError, copyText, formatDate, formatDateTime, formatTimeRange } from '../lib/api.js';
+import {
+  api,
+  ApiError,
+  copyText,
+  eventLocationLabel,
+  formatDate,
+  formatDateTime,
+  formatTimeRange,
+  googleCalendarUrl,
+  mapLinkFor,
+} from '../lib/api.js';
 import chickenImage from '../assets/bbq-chicken.webp';
 import posterImage from '../assets/bbq-poster.webp';
 
@@ -111,9 +127,14 @@ export default function PassPage() {
     );
   }
 
-  const { guest, event, qrDataUrl, pdfUrl } = data;
-  const venue = event.venueName || 'Location to be announced';
+  const { guest, event, qrDataUrl, imageUrl, pdfUrl } = data;
+  const passImageUrl = imageUrl || pdfUrl;
   const arrived = Boolean(guest.checkedInAt);
+  const place = eventLocationLabel(event);
+  const venue = event.venueName || 'Location to be announced';
+  const calendarUrl = googleCalendarUrl(event, typeof window !== 'undefined' ? window.location.href : '');
+  const mapUrl = mapLinkFor(event);
+  const statusText = arrived ? `Used on ${formatDateTime(guest.checkedInAt)}` : 'Not used yet';
 
   return (
     <div className="pass-page">
@@ -162,6 +183,14 @@ export default function PassPage() {
                 <span className="pass-label">Time</span>
                 <strong>{formatTimeRange(event)}</strong>
               </div>
+              <div className="pass-info-box">
+                <span className="pass-label">Entry</span>
+                <strong>Admit one guest · one entry</strong>
+              </div>
+              <div className="pass-info-box">
+                <span className="pass-label">Status</span>
+                <strong>{statusText}</strong>
+              </div>
             </div>
 
             <div className="pass-venue">
@@ -205,10 +234,83 @@ export default function PassPage() {
           </div>
         ) : null}
 
+        <section className="pass-summary" aria-labelledby="summary-title">
+          <div className="pass-summary-head">
+            <span className="pass-summary-icon">
+              <Ticket size={20} aria-hidden="true" />
+            </span>
+            <div>
+              <p className="eyebrow">Event summary</p>
+              <h2 id="summary-title">Your booking details</h2>
+            </div>
+            <span className={`pass-status-pill ${arrived ? 'is-used' : ''}`}>{arrived ? 'Used' : 'Ready to use'}</span>
+          </div>
+          <dl className="pass-summary-grid">
+            <div>
+              <dt>
+                <CalendarPlus size={15} aria-hidden="true" /> Date
+              </dt>
+              <dd>{formatDate(event.date, 'long')}</dd>
+            </div>
+            <div>
+              <dt>
+                <Clock size={15} aria-hidden="true" /> Time
+              </dt>
+              <dd>{formatTimeRange(event)}</dd>
+            </div>
+            <div className="pass-summary-wide">
+              <dt>
+                <MapPin size={15} aria-hidden="true" /> Venue
+              </dt>
+              <dd>
+                {place}
+                {mapUrl ? (
+                  <a href={mapUrl} target="_blank" rel="noreferrer">
+                    Get directions <ExternalLink size={14} aria-hidden="true" />
+                  </a>
+                ) : null}
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <Ticket size={15} aria-hidden="true" /> Pass
+              </dt>
+              <dd>
+                {guest.id} · Admit one guest · One entry
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <Shirt size={15} aria-hidden="true" /> Dress code
+              </dt>
+              <dd>{event.dressCode || 'Come as you are.'}</dd>
+            </div>
+          </dl>
+          <p className="pass-summary-note">{event.passNote || 'One pass per guest. One scan only. No pass, no entry.'}</p>
+          <div className="pass-summary-actions">
+            {calendarUrl ? (
+              <a className="btn btn-primary" href={calendarUrl} target="_blank" rel="noreferrer">
+                <CalendarPlus size={18} aria-hidden="true" />
+                Add to calendar
+              </a>
+            ) : null}
+            <a className="btn btn-outline" href="/api/event/calendar.ics">
+              <Download size={18} aria-hidden="true" />
+              Download calendar file
+            </a>
+            {mapUrl ? (
+              <a className="btn btn-outline" href={mapUrl} target="_blank" rel="noreferrer">
+                <Navigation size={18} aria-hidden="true" />
+                Get directions
+              </a>
+            ) : null}
+          </div>
+        </section>
+
         <div className="pass-actions">
-          <a className="btn btn-primary btn-lg" href={pdfUrl} download>
+          <a className="btn btn-primary btn-lg" href={passImageUrl} download>
             <Download size={19} aria-hidden="true" />
-            Download PDF pass
+            Download pass image
           </a>
           <button type="button" className="btn btn-outline btn-lg" onClick={() => window.print()}>
             <Printer size={19} aria-hidden="true" />

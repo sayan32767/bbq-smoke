@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { getPasscodeHash, getSessionVersion } from './store.js';
+import { getPasscodeHash, getSessionVersion, getMailPasscodeHash, getMailVersion } from './store.js';
 
 const COOKIE_NAME = 'bbq_admin';
 const SESSION_MS = 12 * 60 * 60 * 1000;
@@ -71,6 +71,59 @@ export function checkPasscode(input) {
 
 export function makePasscodeHash(value) {
   return hashPasscode(value);
+}
+
+const MAIL_COOKIE = 'bbq_mail_unlock';
+const MAIL_UNLOCK_MS = 30 * 60 * 1000;
+
+export function hasMailPasscode() {
+  return Boolean(getMailPasscodeHash()) || Boolean(process.env.MAIL_PASSPHRASE);
+}
+
+export function checkMailPassphrase(input) {
+  const stored = getMailPasscodeHash();
+  if (stored) return verifyHashedPasscode(input, stored);
+  if (process.env.MAIL_PASSPHRASE) return safeEqual(input, process.env.MAIL_PASSPHRASE);
+  return false;
+}
+
+export function issueMailUnlockCookie(res) {
+  const payload = Buffer.from(JSON.stringify({ exp: Date.now() + MAIL_UNLOCK_MS, v: getMailVersion() })).toString('base64url');
+  const value = `${payload}.${sign(payload)}`;
+  res.cookie(MAIL_COOKIE, value, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production' || process.env.COOKIE_SECURE === 'true',
+    maxAge: MAIL_UNLOCK_MS,
+    path: '/',
+  });
+}
+
+export function hasValidMailUnlock(req) {
+  if (!hasMailPasscode()) return false;
+  const raw = req.cookies?.[MAIL_COOKIE];
+  if (!raw || typeof raw !== 'string') return false;
+  const [payload, signature] = raw.split('.');
+  if (!payload || !signature) return false;
+  if (!safeEqual(signature, sign(payload))) return false;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    const version = Number.isFinite(Number(data.v)) ? Number(data.v) : 0;
+    if (version !== getMailVersion()) return false;
+    return typeof data.exp === 'number' && data.exp > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+export function requireMailUnlock(req, res, next) {
+  if (!hasMailPasscode()) {
+    return res.status(503).json({ error: 'Email is not set up. Set a mail passphrase in Event settings first.' });
+  }
+  if (!hasValidMailUnlock(req)) {
+    return res.status(423).json({ error: 'mail_locked' });
+  }
+  return next();
 }
 
 export function currentSessionVersion() {

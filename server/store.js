@@ -24,9 +24,10 @@ export const DEFAULT_SETTINGS = {
   date: '2026-12-20',
   startTime: '08:00',
   endTime: '21:00',
-  venueName: 'Soumya Raj Sarkar Residence',
-  address: 'Nalta Para, Dumdum Cantonment',
-  locationUrl: '',
+  venueName: '15, Nalta Barobari Ln',
+  address: 'Nalta, Rajbari, Dum Dum, Kolkata, West Bengal 700028',
+  // Ask the guest to open the map link from the email or event page.
+  locationUrl: 'https://www.google.com/maps/search/?api=1&query=15%2C+Nalta+Barobari+Ln%2C+Nalta%2C+Rajbari%2C+Dum+Dum%2C+Kolkata%2C+West+Bengal+700028',
   dressCode: 'Come as you are.',
   rsvpContact: '',
   passNote: 'One pass per guest. One scan only. No pass, no entry.',
@@ -39,7 +40,7 @@ function emptyDb() {
     guests: [],
     activity: [],
     counters: { nextGuest: 1 },
-    admin: { passcodeHash: '', sessionVersion: 0 },
+    admin: { passcodeHash: '', sessionVersion: 0, mailPasscodeHash: '', mailVersion: 0 },
   };
 }
 
@@ -59,6 +60,8 @@ function normalizeDb(raw) {
     admin: {
       passcodeHash: typeof raw.admin?.passcodeHash === 'string' ? raw.admin.passcodeHash : '',
       sessionVersion: Number.isFinite(Number(raw.admin?.sessionVersion)) ? Number(raw.admin.sessionVersion) : 0,
+      mailPasscodeHash: typeof raw.admin?.mailPasscodeHash === 'string' ? raw.admin.mailPasscodeHash : '',
+      mailVersion: Number.isFinite(Number(raw.admin?.mailVersion)) ? Number(raw.admin.mailVersion) : 0,
     },
   };
 }
@@ -249,6 +252,31 @@ export function getSessionVersion() {
   return db.admin?.sessionVersion || 0;
 }
 
+export function getMailPasscodeHash() {
+  return db.admin?.mailPasscodeHash || '';
+}
+
+export function setMailPasscodeHash(hash) {
+  if (!db.admin) db.admin = { passcodeHash: '', sessionVersion: 0, mailPasscodeHash: '', mailVersion: 0 };
+  db.admin.mailPasscodeHash = hash;
+  db.admin.mailVersion = (db.admin.mailVersion || 0) + 1;
+  schedulePersist();
+  return db.admin.mailVersion;
+}
+
+export function getMailVersion() {
+  return db.admin?.mailVersion || 0;
+}
+
+export function markPassEmailed(id) {
+  const guest = findGuestById(id);
+  if (!guest) return null;
+  guest.passEmailedAt = new Date().toISOString();
+  guest.updatedAt = guest.passEmailedAt;
+  schedulePersist();
+  return guest;
+}
+
 export function clearDatabase() {
   const removedGuests = db.guests.length;
   const removedActivity = db.activity.length;
@@ -272,6 +300,7 @@ export function createGuest({ name, email = '', phone = '', note = '' }) {
     updatedAt: now,
     checkedInAt: null,
     revokedAt: null,
+    passEmailedAt: null,
   };
   db.counters.nextGuest += 1;
   db.guests.push(guest);

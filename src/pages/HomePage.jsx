@@ -18,7 +18,7 @@ import {
   Ticket,
 } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
-import { api, extractPassCode, formatDate, formatTimeRange } from '../lib/api.js';
+import { api, eventLocationLabel, extractPassCode, formatDate, formatTimeRange, mapLinkFor } from '../lib/api.js';
 import crewImage from '../assets/bbq-crew.webp';
 import chickenImage from '../assets/bbq-chicken.webp';
 import posterImage from '../assets/bbq-poster.webp';
@@ -181,8 +181,9 @@ export default function HomePage() {
   const leadWords = words.slice(0, -1).join(' ');
   const lastWord = words[words.length - 1];
   const venue = event.venueName || 'Location to be announced';
+  const place = eventLocationLabel(event);
   const hasLocation = Boolean(event.venueName || event.address);
-  const mapLink = /^https?:\/\//i.test(event.locationUrl || '') ? event.locationUrl : '';
+  const mapLink = mapLinkFor(event);
 
   return (
     <div className="home">
@@ -345,7 +346,7 @@ export default function HomePage() {
                 <span className="detail-label">Where</span>
                 <MapPin size={28} aria-hidden="true" />
                 <h3>{venue}</h3>
-                {event.address ? <p>{event.address}</p> : null}
+                {event.address ? <p>{place}</p> : null}
                 {!hasLocation ? (
                   <p>The exact venue will be added before the day. Check back soon.</p>
                 ) : (
@@ -595,7 +596,7 @@ export default function HomePage() {
           </div>
           <div className="footer-meta">
             <span>{formatDate(event.date, 'short')}</span>
-            <span>{venue}</span>
+            <span>{place}</span>
           </div>
           <div className="footer-links">
             <a href="#find-pass">My pass</a>

@@ -4,6 +4,7 @@ import {
   Check,
   Download,
   FileDown,
+  Mail,
   Link2,
   Pencil,
   Plus,
@@ -16,9 +17,10 @@ import {
 } from 'lucide-react';
 import Modal from '../components/Modal.jsx';
 import { useToast } from '../components/Toast.jsx';
-import { api, copyText, formatDateTime } from '../lib/api.js';
+import { MAIL_UI_AVAILABLE, api, copyText, formatDateTime } from '../lib/api.js';
 import GuestFormModal from './GuestFormModal.jsx';
 import ImportModal from './ImportModal.jsx';
+import MailUnlockModal from './MailUnlockModal.jsx';
 
 const FILTERS = [
   { value: 'all', label: 'All' },
@@ -76,6 +78,10 @@ export default function GuestsPage() {
   const [deleting, setDeleting] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
+  const [mailGuest, setMailGuest] = useState(null);
+  const [mailAllOpen, setMailAllOpen] = useState(false);
+  const [mailAllBusy, setMailAllBusy] = useState(false);
+  const [emailedId, setEmailedId] = useState(null);
   const { notify } = useToast();
 
   const load = useCallback(async (silent = false) => {
@@ -165,6 +171,47 @@ export default function GuestsPage() {
     }
   }
 
+  async function sendPassToGuest(guest) {
+    setBusyId(guest.id);
+    try {
+      const data = await api(`/api/admin/guests/${encodeURIComponent(guest.id)}/email-pass`, { method: 'POST', body: {} });
+      if (data.guest) updateGuestInList(data.guest, data.stats);
+      setEmailedId(guest.id);
+      window.setTimeout(() => setEmailedId((current) => (current === guest.id ? null : current)), 4000);
+      notify(`Pass emailed to ${guest.email || guest.name}.`, 'success');
+    } catch (err) {
+      if (err.status === 423) {
+        setMailGuest(guest);
+        return;
+      }
+      notify(err.message || 'Could not email this pass.', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function sendAllPasses() {
+    setMailAllBusy(true);
+    try {
+      const data = await api('/api/admin/mail/send-all', { method: 'POST', body: {} });
+      notify(
+        `Emailed ${data.sent} pass${data.sent === 1 ? '' : 'es'}. ${data.failed} failed. ${data.skippedNoEmail} guest(s) have no email.`,
+        data.failed ? 'error' : 'success',
+      );
+      load(true);
+      setMailAllOpen(false);
+    } catch (err) {
+      if (err.status === 423) {
+        setMailAllOpen(false);
+        setMailGuest(null);
+        return;
+      }
+      notify(err.message || 'Could not send all passes.', 'error');
+    } finally {
+      setMailAllBusy(false);
+    }
+  }
+
   function handleDeleteRequest(guest) {
     setEditingGuest(null);
     setDeleteTarget(guest);
@@ -206,10 +253,16 @@ export default function GuestsPage() {
             <Download size={17} aria-hidden="true" />
             Export CSV
           </a>
-          <a className="btn btn-outline" href="/api/admin/passes.pdf" download>
+          <a className="btn btn-outline" href="/api/admin/passes.zip" download>
             <FileDown size={17} aria-hidden="true" />
-            All passes PDF
+            All pass images
           </a>
+          {MAIL_UI_AVAILABLE ? (
+            <button type="button" className="btn btn-outline" onClick={() => setMailAllOpen(true)} disabled={mailAllBusy}>
+              <Mail size={17} aria-hidden="true" />
+              Email all passes
+            </button>
+          ) : null}
           <button type="button" className="btn btn-primary" onClick={openAdd}>
             <Plus size={18} aria-hidden="true" />
             Add guest
@@ -346,6 +399,9 @@ export default function GuestsPage() {
                       </td>
                       <td data-label="Status">
                         <StatusBadge guest={guest} />
+                        {MAIL_UI_AVAILABLE && guest.passEmailedAt ? (
+                          <small className="guest-note">Pass emailed {formatDateTime(guest.passEmailedAt)}</small>
+                        ) : null}
                       </td>
                       <td data-label="Actions" className="align-right">
                         <div className="row-actions">
@@ -369,12 +425,24 @@ export default function GuestsPage() {
                           >
                             {copiedId === guest.id ? <Check size={17} aria-hidden="true" /> : <Link2 size={17} aria-hidden="true" />}
                           </button>
+                          {MAIL_UI_AVAILABLE ? (
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => sendPassToGuest(guest)}
+                            disabled={busyId === guest.id || guest.status === 'revoked'}
+                            title={guest.email ? `Email pass to ${guest.email}` : 'This guest has no email address'}
+                            aria-label={`Email pass to ${guest.name}`}
+                          >
+                            {emailedId === guest.id ? <Check size={17} aria-hidden="true" /> : <Mail size={17} aria-hidden="true" />}
+                          </button>
+                          ) : null}
                           <a
                             className="icon-btn"
-                            href={guest.pdfUrl}
+                            href={guest.imageUrl || guest.pdfUrl}
                             download
-                            title="Download pass PDF"
-                            aria-label={`Download PDF pass for ${guest.name}`}
+                            title="Download pass image"
+                            aria-label={`Download pass image for ${guest.name}`}
                           >
                             <FileDown size={17} aria-hidden="true" />
                           </a>
@@ -414,6 +482,47 @@ export default function GuestsPage() {
         onClose={() => setImportOpen(false)}
         onImported={() => load(true)}
       />
+
+      {MAIL_UI_AVAILABLE ? (
+      <MailUnlockModal
+        open={Boolean(mailGuest)}
+        guestName={mailGuest?.name}
+        onClose={() => setMailGuest(null)}
+        onUnlocked={() => {
+          const guest = mailGuest;
+          setMailGuest(null);
+          if (guest) sendPassToGuest(guest);
+        }}
+      />
+
+      ) : null}
+      {MAIL_UI_AVAILABLE ? (
+      <Modal
+        open={mailAllOpen}
+        onClose={() => {
+          if (!mailAllBusy) setMailAllOpen(false);
+        }}
+        eyebrow="Email passes"
+        title="Email all passes?"
+        size="sm"
+        footer={
+          <>
+            <button type="button" className="btn btn-ghost" onClick={() => setMailAllOpen(false)} disabled={mailAllBusy}>
+              Cancel
+            </button>
+            <button type="button" className="btn btn-primary" onClick={sendAllPasses} disabled={mailAllBusy}>
+              <Mail size={17} aria-hidden="true" />
+              {mailAllBusy ? 'Sending…' : 'Send to all guests with email'}
+            </button>
+          </>
+        }
+      >
+        <p className="confirm-copy">
+          Every guest with an email address gets their pass image. Guests without an email are skipped. This can take a
+          minute if the list is long.
+        </p>
+      </Modal>
+      ) : null}
 
       <Modal
         open={Boolean(deleteTarget)}

@@ -7,6 +7,7 @@ import {
   Clock,
   ExternalLink,
   KeyRound,
+  Mail,
   MapPin,
   Save,
   Settings,
@@ -14,7 +15,7 @@ import {
   Ticket,
   Trash2,
 } from 'lucide-react';
-import { api, formatDate, formatTimeRange } from '../lib/api.js';
+import { MAIL_UI_AVAILABLE, api, formatDate, formatTimeRange } from '../lib/api.js';
 import { useToast } from '../components/Toast.jsx';
 
 const EMPTY_FORM = {
@@ -41,6 +42,10 @@ export default function SettingsPage() {
   const [error, setError] = useState('');
   const [savedAt, setSavedAt] = useState(null);
   const [passcodeForm, setPasscodeForm] = useState({ currentPasscode: '', newPasscode: '', confirmPasscode: '' });
+  const [mailForm, setMailForm] = useState({ currentPassphrase: '', newPassphrase: '', confirmPassphrase: '' });
+  const [mailError, setMailError] = useState('');
+  const [mailBusy, setMailBusy] = useState(false);
+  const [mailStatus, setMailStatus] = useState(null);
   const [passcodeError, setPasscodeError] = useState('');
   const [passcodeBusy, setPasscodeBusy] = useState(false);
   const [clearPasscode, setClearPasscode] = useState('');
@@ -62,6 +67,13 @@ export default function SettingsPage() {
       .finally(() => {
         if (active) setLoading(false);
       });
+    if (MAIL_UI_AVAILABLE) {
+      api('/api/admin/mail/status')
+        .then((data) => {
+          if (active) setMailStatus(data);
+        })
+        .catch(() => {});
+    }
     return () => {
       active = false;
     };
@@ -113,6 +125,33 @@ export default function SettingsPage() {
       setPasscodeError(err.message || 'Could not change the passcode.');
     } finally {
       setPasscodeBusy(false);
+    }
+  }
+
+  function updateMail(field) {
+    return (event) => {
+      setMailForm((current) => ({ ...current, [field]: event.target.value }));
+      if (mailError) setMailError('');
+    };
+  }
+
+  async function handleChangeMailPassphrase(event) {
+    event.preventDefault();
+    setMailError('');
+    const isFirstSetup = mailStatus && !mailStatus.hasPassphrase;
+    if (!isFirstSetup && !mailForm.currentPassphrase) { setMailError('Enter your current mail passphrase.'); return; }
+    if (mailForm.newPassphrase.length < 8) { setMailError('The new mail passphrase must be at least 8 characters.'); return; }
+    if (mailForm.newPassphrase !== mailForm.confirmPassphrase) { setMailError('The new mail passphrase and the repeat do not match.'); return; }
+    setMailBusy(true);
+    try {
+      await api('/api/admin/mail-passphrase', { method: 'POST', body: { currentPassphrase: mailForm.currentPassphrase, newPassphrase: mailForm.newPassphrase } });
+      setMailForm({ currentPassphrase: '', newPassphrase: '', confirmPassphrase: '' });
+      setMailStatus((current) => (current ? { ...current, hasPassphrase: true, unlocked: true } : current));
+      notify('Mail passphrase saved. Use it to unlock email sending.', 'success');
+    } catch (err) {
+      setMailError(err.message || 'Could not save the mail passphrase.');
+    } finally {
+      setMailBusy(false);
     }
   }
 
@@ -398,7 +437,7 @@ export default function SettingsPage() {
             </div>
 
             <p className="preview-help">
-              Passes you already downloaded keep their old printed details. New passes and PDF downloads use the latest details.
+              Passes you already downloaded keep their old details. New passes and pass image downloads use the latest details.
               QR codes stay valid.
             </p>
             <Link to="/admin/guests" className="text-link">
@@ -410,7 +449,7 @@ export default function SettingsPage() {
             <p className="eyebrow">Admin access</p>
             <h3>Change passcode</h3>
             <p className="preview-help">Enter your current passcode, then a new one. The new passcode works right away. All other signed-in sessions end.</p>
-            <form onSubmit={handleChangePasscode} noValidate>
+            <div>
               <div className="field">
                 <label htmlFor="currentPasscode">Current passcode</label>
                 <input id="currentPasscode" type="password" value={passcodeForm.currentPasscode} onChange={updatePasscode('currentPasscode')} autoComplete="current-password" />
@@ -425,18 +464,57 @@ export default function SettingsPage() {
                 <input id="confirmPasscode" type="password" value={passcodeForm.confirmPasscode} onChange={updatePasscode('confirmPasscode')} autoComplete="new-password" />
               </div>
               {passcodeError ? (<p className="field-error" role="alert">{passcodeError}</p>) : null}
-              <button type="submit" className="btn btn-primary" disabled={passcodeBusy}>
+              <button type="button" className="btn btn-primary" onClick={handleChangePasscode} disabled={passcodeBusy}>
                 <KeyRound size={17} aria-hidden="true" />
                 {passcodeBusy ? 'Changing…' : 'Change passcode'}
               </button>
-            </form>
+            </div>
           </div>
+
+          {MAIL_UI_AVAILABLE ? (
+          <div className="preview-card">
+            <p className="eyebrow">Email passes</p>
+            <h3>Mail passphrase</h3>
+            <p className="preview-help">
+              A second code, only for sending pass emails. Guests page asks for it before any email goes out.
+              {mailStatus ? (
+                mailStatus.configured
+                  ? ' Mail server settings are present on the server.'
+                  : ' Mail server settings are missing. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and MAIL_FROM in your local .env file.'
+              ) : null}
+            </p>
+            <div>
+              {mailStatus && mailStatus.hasPassphrase ? (
+                <div className="field">
+                  <label htmlFor="currentMailPassphrase">Current mail passphrase</label>
+                  <input id="currentMailPassphrase" type="password" value={mailForm.currentPassphrase} onChange={updateMail('currentPassphrase')} autoComplete="current-password" />
+                </div>
+              ) : (
+                <p className="preview-help">No mail passphrase yet. Set one now. Your admin sign-in is enough for this first setup.</p>
+              )}
+              <div className="field">
+                <label htmlFor="newMailPassphrase">New mail passphrase</label>
+                <input id="newMailPassphrase" type="password" value={mailForm.newPassphrase} onChange={updateMail('newPassphrase')} autoComplete="new-password" />
+                <small className="field-hint">At least 8 characters. Different from your admin passcode.</small>
+              </div>
+              <div className="field">
+                <label htmlFor="confirmMailPassphrase">Repeat new mail passphrase</label>
+                <input id="confirmMailPassphrase" type="password" value={mailForm.confirmPassphrase} onChange={updateMail('confirmPassphrase')} autoComplete="new-password" />
+              </div>
+              {mailError ? (<p className="field-error" role="alert">{mailError}</p>) : null}
+              <button type="button" className="btn btn-primary" onClick={handleChangeMailPassphrase} disabled={mailBusy}>
+                <Mail size={17} aria-hidden="true" />
+                {mailBusy ? 'Saving…' : 'Save mail passphrase'}
+              </button>
+            </div>
+          </div>
+          ) : null}
 
           <div className="preview-card preview-card-danger">
             <p className="eyebrow">Danger zone</p>
             <h3>Clear the database</h3>
             <p className="preview-help">This removes every guest, every pass, and the whole activity log. Event details stay. This cannot be undone.</p>
-            <form onSubmit={handleClearDatabase} noValidate>
+            <div>
               <div className="field">
                 <label htmlFor="clearPasscode">Admin passcode</label>
                 <input id="clearPasscode" type="password" value={clearPasscode} onChange={(event) => { setClearPasscode(event.target.value); if (clearError) setClearError(''); }} autoComplete="current-password" />
@@ -447,7 +525,7 @@ export default function SettingsPage() {
                 </p>
               ) : null}
               {clearError ? (<p className="field-error" role="alert">{clearError}</p>) : null}
-              <button type="submit" className="btn btn-danger" disabled={clearBusy}>
+              <button type="button" className="btn btn-danger" onClick={handleClearDatabase} disabled={clearBusy}>
                 <Trash2 size={17} aria-hidden="true" />
                 {clearBusy ? 'Clearing…' : confirmingClear ? 'Yes, clear everything' : 'Clear database'}
               </button>
@@ -456,7 +534,7 @@ export default function SettingsPage() {
                   Cancel
                 </button>
               ) : null}
-            </form>
+            </div>
           </div>
         </aside>
       </form>

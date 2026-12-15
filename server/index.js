@@ -18,6 +18,9 @@ import {
   commit,
   initStore,
   setPasscodeHash,
+  getMailPasscodeHash,
+  setMailPasscodeHash,
+  markPassEmailed,
   clearDatabase,
 } from './store.js';
 import {
@@ -32,9 +35,15 @@ import {
   recordFailedLogin,
   requireAdmin,
   verifySessionCookie,
+  checkMailPassphrase,
+  hasMailPasscode,
+  issueMailUnlockCookie,
+  hasValidMailUnlock,
+  requireMailUnlock,
 } from './auth.js';
 import { csvToGuests, guestsToCsv } from './csv.js';
-import { buildIcs, buildQrPayload, formatTimeRange, parseScanPayload, streamPassesPdf } from './passes.js';
+import { buildIcs, buildQrPayload, formatTimeRange, parseScanPayload, renderPassPngBuffer, renderPassesZipBuffer, passFileName } from './passes.js';
+import { MAIL_LOCAL_ONLY, mailConfigured, sendPassEmail, verifyMailer } from './mailer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -149,17 +158,41 @@ function publicPass(guest) {
   };
 }
 
-function adminGuest(guest) {
+function adminGuest(guest, origin) {
   return {
     ...guest,
     status: guestStatus(guest),
     passPath: `/pass/${guest.token}`,
-    pdfUrl: `/api/pass/${guest.token}/pdf`,
+    imageUrl: `/api/pass/${guest.token}/png`,
+    pdfUrl: `/api/pass/${guest.token}/png`,
   };
 }
 
+function publicBaseUrl() {
+  // Local only: the public address is read only when mail is sent from
+  // this computer. In production the server uses the address of the
+  // current request, so do not set this value on Render.
+  if (isProduction) return '';
+  const raw = String(process.env.PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
+  return raw || '';
+}
+
 function originFor(req) {
+  const base = publicBaseUrl();
+  if (base) return base;
   return `${req.protocol}://${req.get('host')}`;
+}
+
+function passUrlFor(req, guest) {
+  return `${originFor(req)}/pass/${guest.token}`;
+}
+
+function mailStatus() {
+  return {
+    configured: mailConfigured(),
+    hasPassphrase: hasMailPasscode(),
+    unlocked: false,
+  };
 }
 
 function previewPayload(raw) {
@@ -205,22 +238,24 @@ app.get('/api/pass/:token', asyncHandler(async (req, res, next) => {
       guest: publicPass(guest),
       event: settings,
       qrDataUrl,
-      pdfUrl: `/api/pass/${guest.token}/pdf`,
+      imageUrl: `/api/pass/${guest.token}/png`,
+      pdfUrl: `/api/pass/${guest.token}/png`,
     });
   } catch (error) {
     return next(error);
   }
 }));
 
-app.get('/api/pass/:token/pdf', asyncHandler(async (req, res, next) => {
+app.get('/api/pass/:token/png', asyncHandler(async (req, res, next) => {
   const guest = findGuestByToken(req.params.token);
   if (!guest) return res.status(404).json({ error: 'We could not find a pass with this code.' });
   if (guest.revokedAt) return res.status(410).json({ error: 'This pass has been revoked.' });
 
   try {
-    const safeName = guest.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'guest';
-    await streamPassesPdf(res, [guest], getSettings(), `bbq-pass-${safeName}-${guest.id}.pdf`);
-    return undefined;
+    const buffer = await renderPassPngBuffer(guest, getSettings());
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Content-Disposition', `attachment; filename="${passFileName(guest)}"`);
+    return res.send(buffer);
   } catch (error) {
     return next(error);
   }
@@ -300,6 +335,79 @@ app.post('/api/admin/guests', asyncHandler(async (req, res) => {
 
   return res.status(201).json({ guest: adminGuest(guest, originFor(req)), stats: getStats() });
 }));
+
+// Email sending is local-only. In production these routes do not exist (404).
+if (!MAIL_LOCAL_ONLY) {
+  app.get('/api/admin/mail/status', (req, res) => {
+    res.json({ ...mailStatus(), unlocked: hasValidMailUnlock(req) });
+  });
+
+  app.post('/api/admin/mail/unlock', asyncHandler(async (req, res) => {
+    if (!hasMailPasscode()) {
+      return res.status(503).json({ error: 'Set a mail passphrase in Event settings first.' });
+    }
+    const passphrase = typeof req.body?.passphrase === 'string' ? req.body.passphrase : '';
+    const ip = req.ip || 'unknown';
+    if (loginRateLimited(ip)) {
+      return res.status(429).json({ error: 'Too many attempts. Wait 10 minutes, then try again.' });
+    }
+    if (!checkMailPassphrase(passphrase)) {
+      recordFailedLogin(ip);
+      return res.status(401).json({ error: 'That mail passphrase is not correct.' });
+    }
+    clearFailedLogins(ip);
+    issueMailUnlockCookie(res);
+    return res.json({ unlocked: true, configured: mailConfigured() });
+  }));
+
+  app.post('/api/admin/guests/:id/email-pass', requireMailUnlock, asyncHandler(async (req, res) => {
+    const guest = findGuestById(req.params.id);
+    if (!guest) return res.status(404).json({ error: 'Guest not found.' });
+    if (guest.revokedAt) return res.status(410).json({ error: 'This pass has been revoked. It cannot be emailed.' });
+    if (!guest.email) return res.status(400).json({ error: 'This guest has no email address.' });
+    if (!mailConfigured()) {
+      return res.status(503).json({ error: 'Mail settings are missing on the server. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and MAIL_FROM in your local .env file.' });
+    }
+    const settings = getSettings();
+    const passUrl = passUrlFor(req, guest);
+    const imageBuffer = await renderPassPngBuffer(guest, settings);
+    await sendPassEmail({ guest, settings, passUrl, imageBuffer });
+    const updated = markPassEmailed(guest.id);
+    logActivity({ kind: 'email', outcome: 'info', guestId: guest.id, guestName: guest.name, message: `Pass emailed to ${guest.email}.` });
+    await commit();
+    return res.json({ sent: true, guest: adminGuest(updated || guest, originFor(req)), stats: getStats() });
+  }));
+
+  app.post('/api/admin/mail/send-all', requireMailUnlock, asyncHandler(async (req, res) => {
+    if (!mailConfigured()) {
+      return res.status(503).json({ error: 'Mail settings are missing on the server. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and MAIL_FROM in your local .env file.' });
+    }
+    const settings = getSettings();
+    const origin = originFor(req);
+    const targets = getDb().guests.filter((g) => !g.revokedAt && g.email);
+    const results = { sent: 0, failed: 0, skippedNoEmail: getDb().guests.filter((g) => !g.revokedAt && !g.email).length, failures: [] };
+    for (const guest of targets) {
+      try {
+        const passUrl = passUrlFor(req, guest);
+        // eslint-disable-next-line no-await-in-loop
+        const imageBuffer = await renderPassPngBuffer(guest, settings);
+        // eslint-disable-next-line no-await-in-loop
+        await sendPassEmail({ guest, settings, passUrl, imageBuffer });
+        markPassEmailed(guest.id);
+        results.sent += 1;
+      } catch (error) {
+        results.failed += 1;
+        results.failures.push({ id: guest.id, name: guest.name, error: 'Could not send. Check the mail settings.' });
+      }
+    }
+    if (results.sent > 0) {
+      logActivity({ kind: 'email', outcome: 'info', message: `Emailed passes to ${results.sent} guest${results.sent === 1 ? '' : 's'}. ${results.failed} failed.` });
+      await commit();
+    }
+    return res.json({ ...results, stats: getStats() });
+  }));
+}
+
 
 app.post('/api/admin/guests/import', asyncHandler(async (req, res) => {
   const csv = typeof req.body?.csv === 'string' ? req.body.csv : '';
@@ -381,11 +489,13 @@ function escapeCsvValue(value) {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-app.get('/api/admin/passes.pdf', asyncHandler(async (req, res, next) => {
+app.get('/api/admin/passes.zip', asyncHandler(async (req, res, next) => {
   const guests = getDb().guests.filter((guest) => !guest.revokedAt);
   try {
-    await streamPassesPdf(res, guests, getSettings(), 'bbq-guest-passes.pdf');
-    return undefined;
+    const buffer = await renderPassesZipBuffer(guests, getSettings());
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', 'attachment; filename="bbq-pass-images.zip"');
+    return res.send(buffer);
   } catch (error) {
     return next(error);
   }
@@ -656,6 +766,36 @@ app.post('/api/admin/passcode', asyncHandler(async (req, res) => {
   issueSessionCookie(res);
   return res.json({ ok: true, customPasscode: hasCustomPasscode() });
 }));
+
+if (!MAIL_LOCAL_ONLY) {
+  app.post('/api/admin/mail-passphrase', asyncHandler(async (req, res) => {
+    const ip = req.ip || 'unknown';
+    if (loginRateLimited(ip)) {
+      return res.status(429).json({ error: 'Too many attempts. Wait 10 minutes, then try again.' });
+    }
+    const current = typeof req.body?.currentPassphrase === 'string' ? req.body.currentPassphrase : '';
+    const next = typeof req.body?.newPassphrase === 'string' ? req.body.newPassphrase.trim() : '';
+    // First setup: no mail passphrase yet. The admin session alone is enough.
+    if (getMailPasscodeHash() || process.env.MAIL_PASSPHRASE) {
+      if (!checkMailPassphrase(current)) {
+        recordFailedLogin(ip);
+        return res.status(401).json({ error: 'Your current mail passphrase is not correct.' });
+      }
+    }
+    clearFailedLogins(ip);
+    if (next.length < 8) {
+      return res.status(400).json({ error: 'The new mail passphrase must be at least 8 characters.' });
+    }
+    if (next.length > 200) {
+      return res.status(400).json({ error: 'The new mail passphrase is too long.' });
+    }
+    setMailPasscodeHash(makePasscodeHash(next));
+    await commit();
+    issueMailUnlockCookie(res);
+    return res.json({ ok: true, hasPassphrase: true, configured: mailConfigured() });
+  }));
+}
+
 
 app.post('/api/admin/clear-database', asyncHandler(async (req, res) => {
   const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
