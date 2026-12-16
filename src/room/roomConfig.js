@@ -4,8 +4,8 @@
 
 export const ROOM = {
   width: 3.6, // room width, left wall to right wall
-  depth: 3.62, // room depth, back wall to the open front
-  zCenter: -0.49, // back wall at -2.3, front ends just after the bed (z = 1.32)
+  depth: 4.1, // room depth, back wall to the front wall (pushed out for wider bed & showcase)
+  zCenter: -0.25, // back wall at -2.3, front wall at +1.8
   height: 2.9, // floor to ceiling
   wallThickness: 0.12,
 };
@@ -37,19 +37,19 @@ export const COLORS = {
 
 // Furniture positions on the floor (centre point, x and z).
 export const LAYOUT = {
-  bed: { x: -0.85, z: 0.62 }, // headboard on the left wall, bed runs from left to right
-  ac: { y: 2.32, z: 0.45 }, // air conditioner on the left wall, below the ceiling
-  window: { y: 0.99, z: -0.48 }, // window on the left wall, ends where the cabinet ends
-  tubeLight: { x: -1.75, y: 2.32, z: -0.6 }, // tube light on the yellow wall, beside the AC
+  bed: { x: -0.56, z: 0.97 }, // headboard on the left wall, bed runs toward the exit door
+  ac: { y: 2.32, z: 0.42 }, // air conditioner on the left wall, shifted right toward the window
+  window: { y: 1.08, z: -0.34 }, // window on the left wall, extends behind the bed arch
+  tubeLight: { x: -1.75, y: 2.32, z: -0.71 }, // tube light on the yellow wall, runs to the end of the window
   sideCabinet: { x: -1.49, z: -0.48 }, // blue and pink cabinet beside the bed, on the yellow wall
-  temple: { x: -1.49, z: -1.65 }, // temple cabinet ends before the window starts
+  temple: { x: -1.51, z: -1.74 }, // fills the corner space between the back wall and cabinet
   gamingDesk: { x: -0.325, z: -2.04 }, // shorter gaming desk, nearer the door
   gamingChair: { x: -0.32, z: -1.22 },
   sideChair: { x: 0.45, z: -1.72 }, // wooden chair, back edge to the left edge of the door
   door: { x: 1.17, z: -2.27 }, // yellow door on the green back wall
   photo: { x: 1.17, y: 2.36, z: -2.27 },
-  cupboard: { x: 1.57, z: -0.12 }, // red cupboard on the right wall, from the middle of the cabinet
-  dressing: { x: 1.63, z: 0.82 }, // glass shelves and arch mirror, ends where the bed ends
+  cupboard: { x: 1.57, z: -0.58 }, // red cupboard on the right wall
+  dressing: { x: 1.63, z: 0.78 }, // Bengali-style showcase, clear of the exit door
 };
 
 // Furniture that a guest can click in the 3D room.

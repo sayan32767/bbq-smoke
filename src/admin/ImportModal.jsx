@@ -12,10 +12,10 @@ import Modal from '../components/Modal.jsx';
 import { api } from '../lib/api.js';
 import { useToast } from '../components/Toast.jsx';
 
-const SAMPLE_CSV = `name,email,phone,note
-Maya Fernandes,maya@example.com,+1 555 010 1001,Vegetarian
-Arjun Mehta,arjun@example.com,+1 555 010 1002,
-Sofia Alvarez,sofia@example.com,,Brings dessert
+const SAMPLE_CSV = `name,email,phone,duty,note
+Maya Fernandes,maya@example.com,+1 555 010 1001,Grill master,Vegetarian
+Arjun Mehta,arjun@example.com,+1 555 010 1002,Marinades,
+Sofia Alvarez,sofia@example.com,,Set up plates,Brings dessert
 `;
 
 function downloadSample() {
@@ -162,9 +162,9 @@ export default function ImportModal({ open, onClose, onImported }) {
           <div className="import-how">
             <FileSpreadsheet size={20} aria-hidden="true" />
             <p>
-              Use a CSV with a header row. <code>name</code> is required. <code>email</code>, <code>phone</code> and{' '}
-              <code>note</code> are optional. Every row becomes one guest and one personal pass. Already-used emails or phone
-              numbers are skipped.
+              Use a CSV with a header row. <code>name</code> is required. <code>email</code>, <code>phone</code>,{' '}
+              <code>duty</code> and <code>note</code> are optional. Every row becomes one guest and one personal pass. Already-used
+              emails or phone numbers are skipped.
             </p>
           </div>
 
@@ -199,7 +199,7 @@ export default function ImportModal({ open, onClose, onImported }) {
                 if (error) setError('');
               }}
               spellCheck="false"
-              placeholder={'name,email,phone,note\nMaya Fernandes,maya@example.com,+1 555 010 1001,Vegetarian'}
+              placeholder={'name,email,phone,duty,note\nMaya Fernandes,maya@example.com,+1 555 010 1001,Grill master,Vegetarian'}
             />
             <small className="field-hint">Up to 500 guests per import. You can edit the text after choosing a file.</small>
           </div>

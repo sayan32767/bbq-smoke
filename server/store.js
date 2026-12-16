@@ -33,14 +33,43 @@ export const DEFAULT_SETTINGS = {
   passNote: 'One pass per guest. One scan only. No pass, no entry.',
 };
 
+// Gaming PC slots: one hour each, from 10:00 to 17:00.
+export const GAMING_SLOTS = ['10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00'];
+
+export function isValidGamingSlot(slot) {
+  return GAMING_SLOTS.includes(slot);
+}
+
 function emptyDb() {
   return {
     version: 1,
     settings: { ...DEFAULT_SETTINGS },
     guests: [],
     activity: [],
+    gaming: { bookings: [] },
     counters: { nextGuest: 1 },
     admin: { passcodeHash: '', sessionVersion: 0, mailPasscodeHash: '', mailVersion: 0 },
+  };
+}
+
+function normalizeGuest(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  return {
+    ...raw,
+    duty: typeof raw.duty === 'string' ? raw.duty : '',
+  };
+}
+
+function normalizeBooking(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (typeof raw.id !== 'string' || !isValidGamingSlot(raw.slot)) return null;
+  return {
+    id: raw.id,
+    slot: raw.slot,
+    guestId: typeof raw.guestId === 'string' ? raw.guestId : null,
+    name: typeof raw.name === 'string' ? raw.name : '',
+    game: typeof raw.game === 'string' ? raw.game : '',
+    createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date(0).toISOString(),
   };
 }
 
@@ -50,8 +79,13 @@ function normalizeDb(raw) {
   return {
     version: 1,
     settings: { ...DEFAULT_SETTINGS, ...(raw.settings || {}) },
-    guests: Array.isArray(raw.guests) ? raw.guests : [],
+    guests: Array.isArray(raw.guests) ? raw.guests.map(normalizeGuest).filter(Boolean) : [],
     activity: Array.isArray(raw.activity) ? raw.activity : [],
+    gaming: {
+      bookings: Array.isArray(raw.gaming?.bookings)
+        ? raw.gaming.bookings.map(normalizeBooking).filter(Boolean)
+        : [],
+    },
     counters: {
       nextGuest: Number.isFinite(Number(raw.counters?.nextGuest)) && Number(raw.counters.nextGuest) >= 1
         ? Math.floor(Number(raw.counters.nextGuest))
@@ -339,11 +373,49 @@ function mergeExternal(freshRaw, ours, baseRaw) {
     settings: mergeSettings(base, fresh, ours),
     guests,
     activity,
+    gaming: { bookings: mergeBookings(base, fresh, ours) },
     counters: {
       nextGuest: Math.max(ours.counters?.nextGuest || 1, fresh.counters?.nextGuest || 1),
     },
     admin: mergeAdmin(base, fresh, ours),
   };
+}
+
+// Booking merge. A booking never changes, so a missing booking means
+// the other side cancelled it (delete wins). New bookings from either
+// side are kept. If two servers booked the same slot at the same time,
+// the earlier booking keeps the slot and the later one is dropped.
+function mergeBookings(base, fresh, ours) {
+  const baseIds = new Set((base.gaming?.bookings || []).map((b) => b.id));
+  const freshById = new Map((fresh.gaming?.bookings || []).map((b) => [b.id, b]));
+  const oursById = new Map((ours.gaming?.bookings || []).map((b) => [b.id, b]));
+  const candidates = [];
+  const seen = new Set();
+
+  for (const b of ours.gaming?.bookings || []) {
+    if (seen.has(b.id)) continue;
+    seen.add(b.id);
+    // In the base and gone from the database copy: the other side cancelled it.
+    if (baseIds.has(b.id) && !freshById.has(b.id)) continue;
+    candidates.push(b);
+  }
+  for (const b of fresh.gaming?.bookings || []) {
+    if (seen.has(b.id)) continue;
+    seen.add(b.id);
+    // In the base and gone from our copy: we cancelled it.
+    if (baseIds.has(b.id) && !oursById.has(b.id)) continue;
+    candidates.push(b);
+  }
+
+  candidates.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+  const takenSlots = new Set();
+  const out = [];
+  for (const b of candidates) {
+    if (takenSlots.has(b.slot)) continue;
+    takenSlots.add(b.slot);
+    out.push(b);
+  }
+  return out;
 }
 
 export async function initStore() {
@@ -458,12 +530,13 @@ export function clearDatabase() {
   const removedActivity = db.activity.length;
   db.guests = [];
   db.activity = [];
+  db.gaming = { bookings: [] };
   db.counters = { nextGuest: 1 };
   schedulePersist();
   return { guests: removedGuests, activity: removedActivity };
 }
 
-export function createGuest({ name, email = '', phone = '', note = '' }) {
+export function createGuest({ name, email = '', phone = '', note = '', duty = '' }) {
   const now = new Date().toISOString();
   const guest = {
     id: `BBQ-${String(db.counters.nextGuest).padStart(4, '0')}`,
@@ -472,6 +545,7 @@ export function createGuest({ name, email = '', phone = '', note = '' }) {
     email,
     phone,
     note,
+    duty,
     createdAt: now,
     updatedAt: now,
     checkedInAt: null,
@@ -481,6 +555,89 @@ export function createGuest({ name, email = '', phone = '', note = '' }) {
   db.counters.nextGuest += 1;
   db.guests.push(guest);
   return guest;
+}
+
+export function getGamingBookings() {
+  return [...db.gaming.bookings].sort((a, b) => a.slot.localeCompare(b.slot));
+}
+
+export function findBookingBySlot(slot) {
+  return db.gaming.bookings.find((booking) => booking.slot === slot);
+}
+
+export function findBookingById(id) {
+  return db.gaming.bookings.find((booking) => booking.id === id);
+}
+
+// Atomic booking. In Postgres mode the row is locked in a transaction,
+// so two servers (local and production) cannot book the same slot at the
+// same time. In file mode the check and the add run in one synchronous
+// step (single process). Returns { booking } or { conflict: true }.
+export async function bookGamingSlot({ slot, guestId = null, name, game }) {
+  const now = new Date().toISOString();
+  const booking = { id: crypto.randomUUID(), slot, guestId: guestId || null, name, game, createdAt: now };
+  const activityEntry = {
+    id: crypto.randomUUID(),
+    timestamp: now,
+    kind: 'gaming',
+    outcome: 'info',
+    guestId: guestId || null,
+    guestName: name,
+    message: `Gaming slot ${slot} booked by ${name} for ${game}.`,
+  };
+
+  if (DATABASE_URL) {
+    await initPostgres();
+    const client = await getPool().connect();
+    try {
+      await client.query('BEGIN');
+      const { rows } = await client.query('SELECT state FROM app_state WHERE id = 1 FOR UPDATE');
+      const fresh = normalizeDb(rows[0]?.state ?? emptyDb());
+      if (fresh.gaming.bookings.some((item) => item.slot === slot)) {
+        await client.query('ROLLBACK');
+        db = fresh;
+        baseDb = JSON.parse(JSON.stringify(fresh));
+        return { conflict: true };
+      }
+      fresh.gaming.bookings.push(normalizeBooking(booking));
+      fresh.activity.unshift(activityEntry);
+      if (fresh.activity.length > 1500) fresh.activity.length = 1500;
+      await client.query(
+        `INSERT INTO app_state (id, state, updated_at) VALUES (1, $1::jsonb, now())
+         ON CONFLICT (id) DO UPDATE SET state = EXCLUDED.state, updated_at = now()`,
+        [JSON.stringify(fresh)],
+      );
+      await client.query('COMMIT');
+      db = fresh;
+      baseDb = JSON.parse(JSON.stringify(fresh));
+      return { booking };
+    } catch (error) {
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        // The transaction already ended.
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  if (db.gaming.bookings.some((item) => item.slot === slot)) return { conflict: true };
+  db.gaming.bookings.push(booking);
+  db.activity.unshift(activityEntry);
+  if (db.activity.length > 1500) db.activity.length = 1500;
+  // Write now, before the response, so the next request sees the booking.
+  saveFileDb(db);
+  baseDb = JSON.parse(JSON.stringify(db));
+  return { booking };
+}
+
+export function deleteGamingBooking(id) {
+  const index = db.gaming.bookings.findIndex((booking) => booking.id === id);
+  if (index === -1) return null;
+  const [removed] = db.gaming.bookings.splice(index, 1);
+  return removed;
 }
 
 export function findGuestById(id) {

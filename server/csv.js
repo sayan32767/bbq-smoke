@@ -84,6 +84,7 @@ function mapHeaders(headerRow) {
     else if (['email', 'emailaddress', 'mail'].includes(key)) indexes.email = index;
     else if (['phone', 'phonenumber', 'mobile', 'mobilenumber', 'whatsapp', 'contact'].includes(key)) indexes.phone = index;
     else if (['note', 'notes', 'message', 'dietary', 'dietaryrestrictions', 'remarks'].includes(key)) indexes.note = index;
+    else if (['duty', 'duties', 'responsibility', 'responsibilities', 'role', 'task', 'assignment'].includes(key)) indexes.duty = index;
   });
   return indexes;
 }
@@ -142,7 +143,8 @@ export function csvToGuests(text) {
     }
 
     const note = cell('note').slice(0, 200);
-    guests.push({ name, email: email.toLowerCase(), phone, note });
+    const duty = cell('duty').slice(0, 80);
+    guests.push({ name, email: email.toLowerCase(), phone, note, duty });
   });
 
   return { guests, skipped };
@@ -155,7 +157,7 @@ function escapeCsv(value) {
 }
 
 export function guestsToCsv(guests) {
-  const header = ['Guest ID', 'Name', 'Email', 'Phone', 'Note', 'Status', 'Checked in at', 'Pass link'];
+  const header = ['Guest ID', 'Name', 'Email', 'Phone', 'Duty', 'Note', 'Status', 'Checked in at', 'Pass link'];
   const lines = [header.map(escapeCsv).join(',')];
 
   for (const guest of guests) {
@@ -166,6 +168,7 @@ export function guestsToCsv(guests) {
         guest.name,
         guest.email,
         guest.phone,
+        guest.duty || '',
         guest.note,
         status,
         guest.checkedInAt || '',

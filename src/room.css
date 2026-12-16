@@ -1,0 +1,118 @@
+/* 3D room page: the canvas is the page */
+.room-page .site-nav {
+  position: relative;
+  padding: 20px 0;
+  background: var(--br-cream);
+}
+
+.room-main {
+  padding: 40px 0 80px;
+}
+
+.room-head {
+  max-width: 760px;
+  margin-bottom: 26px;
+}
+
+.room-head h1 {
+  margin: 6px 0 10px;
+  font-family: 'Fraunces Variable', Georgia, serif;
+  font-size: clamp(2.1rem, 4.5vw, 3.2rem);
+  font-weight: 800;
+  line-height: 1.05;
+  color: var(--br-ink);
+}
+
+.room-head h1 em {
+  color: var(--br-orange);
+  font-style: italic;
+}
+
+.room-head p:last-child {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.55;
+  color: #4a4536;
+}
+
+.room-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.room-canvas {
+  position: relative;
+  width: 100%;
+  height: clamp(420px, 64vh, 680px);
+  overflow: hidden;
+  border: 3px solid var(--br-ink);
+  border-radius: 22px;
+  background: #f7e8c9;
+  box-shadow: var(--br-shadow);
+}
+
+.room-webgl {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  touch-action: none;
+  cursor: grab;
+}
+
+.room-webgl:active {
+  cursor: grabbing;
+}
+
+.room-tooltip {
+  position: absolute;
+  z-index: 5;
+  transform: translate(-50%, -100%);
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: var(--br-ink);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+
+.room-fallback {
+  margin: 0;
+  padding: 28px;
+  font-weight: 600;
+  color: var(--br-ink);
+}
+
+.room-hint {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #6b6454;
+  text-align: center;
+}
+
+.room-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 22px 0 0;
+  color: var(--br-ink);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.room-next .text-link {
+  font-weight: 800;
+}
+
+@media (max-width: 900px) {
+  .room-canvas {
+    height: 440px;
+  }
+}

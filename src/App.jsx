@@ -12,6 +12,39 @@ import ActivityPage from './admin/ActivityPage.jsx';
 import SettingsPage from './admin/SettingsPage.jsx';
 
 const ScannerPage = lazy(() => import('./admin/ScannerPage.jsx'));
+const RoomPage = lazy(() => import('./pages/RoomPage.jsx'));
+const TerracePage = lazy(() => import('./pages/TerracePage.jsx'));
+const GamingPage = lazy(() => import('./pages/GamingPage.jsx'));
+
+function RoomPageLoader() {
+  return (
+    <div className="page-loader">
+      <Logo />
+      <span className="spinner" aria-label="Loading the 3D room" />
+      <p className="page-loader-note">Loading the room…</p>
+    </div>
+  );
+}
+
+function TerracePageLoader() {
+  return (
+    <div className="page-loader">
+      <Logo />
+      <span className="spinner" aria-label="Loading the 3D terrace" />
+      <p className="page-loader-note">Loading the terrace…</p>
+    </div>
+  );
+}
+
+function GamingPageLoader() {
+  return (
+    <div className="page-loader">
+      <Logo />
+      <span className="spinner" aria-label="Loading the gaming slots" />
+      <p className="page-loader-note">Loading the gaming slots…</p>
+    </div>
+  );
+}
 
 function ProtectedAdmin() {
   const { admin, loading } = useAuth();
@@ -51,6 +84,30 @@ export default function App() {
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/pass/:token" element={<PassPage />} />
+      <Route
+        path="/room"
+        element={
+          <Suspense fallback={<RoomPageLoader />}>
+            <RoomPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/terrace"
+        element={
+          <Suspense fallback={<TerracePageLoader />}>
+            <TerracePage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/gaming/*"
+        element={
+          <Suspense fallback={<GamingPageLoader />}>
+            <GamingPage />
+          </Suspense>
+        }
+      />
       <Route path="/admin/login" element={<LoginPage />} />
       <Route path="/admin" element={<ProtectedAdmin />}>
         <Route element={<AdminLayout />}>

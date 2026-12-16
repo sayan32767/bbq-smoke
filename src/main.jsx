@@ -9,6 +9,8 @@ import { ToastProvider } from './components/Toast.jsx';
 import { AuthProvider } from './auth.jsx';
 import './styles.css';
 import './brainrot.css';
+import './room.css';
+import './gaming.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

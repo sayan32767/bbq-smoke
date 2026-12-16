@@ -23,6 +23,12 @@ import {
   markPassEmailed,
   clearDatabase,
   refreshDb,
+  GAMING_SLOTS,
+  isValidGamingSlot,
+  getGamingBookings,
+  findBookingById,
+  bookGamingSlot,
+  deleteGamingBooking,
 } from './store.js';
 import {
   checkPasscode,
@@ -220,6 +226,83 @@ app.get('/api/event', (req, res) => {
   res.json({ event: getSettings() });
 });
 
+function publicBooking(booking) {
+  return { id: booking.id, slot: booking.slot, name: booking.name, game: booking.game, createdAt: booking.createdAt };
+}
+
+function gamingPayload() {
+  const bookings = getGamingBookings();
+  return {
+    slots: GAMING_SLOTS.map((slot) => {
+      const booking = bookings.find((item) => item.slot === slot);
+      return { slot, available: !booking, booking: booking ? publicBooking(booking) : null };
+    }),
+  };
+}
+
+// Accept a pass code, or a full pass link like https://site/pass/<code>.
+function passCodeFrom(value) {
+  let code = cleanString(value, 200);
+  if (!code) return '';
+  const match = code.match(/\/pass\/([^/?#]+)/);
+  if (match) {
+    try {
+      code = decodeURIComponent(match[1]);
+    } catch {
+      code = match[1];
+    }
+  }
+  return code;
+}
+
+function guestFromPass(value) {
+  const code = passCodeFrom(value);
+  if (!code) return { error: 'Enter your guest pass code.', status: 400 };
+  const guest = findGuestByToken(code);
+  if (!guest) return { error: 'We could not find a pass with this code. Check the code on your pass.', status: 404 };
+  if (guest.revokedAt) return { error: 'This pass was cancelled. Ask the host to restore it.', status: 403 };
+  return { guest };
+}
+
+app.get('/api/gaming', (req, res) => {
+  res.json(gamingPayload());
+});
+
+// Check a guest pass before booking. Only the holder of a valid pass can book.
+app.post('/api/gaming/verify', asyncHandler(async (req, res) => {
+  const result = guestFromPass(req.body?.code);
+  if (result.error) return res.status(result.status).json({ error: result.error });
+  return res.json({ guest: { name: result.guest.name } });
+}));
+
+app.post('/api/gaming/bookings', asyncHandler(async (req, res) => {
+  const slot = cleanString(req.body?.slot, 5);
+  const game = cleanString(req.body?.game, 60);
+
+  if (!isValidGamingSlot(slot)) {
+    return res.status(400).json({ error: 'Pick a valid time slot.' });
+  }
+  if (!game) return res.status(400).json({ error: 'Pick the game you want to play.' });
+
+  const result = guestFromPass(req.body?.code);
+  if (result.error) return res.status(result.status).json({ error: result.error });
+  const { guest } = result;
+
+  const booked = await bookGamingSlot({ slot, guestId: guest.id, name: guest.name, game });
+  if (booked.conflict) {
+    return res.status(409).json({
+      error: 'That slot was just booked by someone else. Pick another time.',
+      ...gamingPayload(),
+    });
+  }
+
+  return res.status(201).json({
+    booking: publicBooking(booked.booking),
+    guest: { name: guest.name },
+    ...gamingPayload(),
+  });
+}));
+
 app.get('/api/event/calendar.ics', (req, res) => {
   const ics = buildIcs(getSettings(), originFor(req));
   res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
@@ -325,6 +408,7 @@ app.post('/api/admin/guests', asyncHandler(async (req, res) => {
   const email = cleanEmail(req.body?.email);
   const phone = cleanString(req.body?.phone, 40);
   const note = cleanString(req.body?.note, 200);
+  const duty = cleanString(req.body?.duty, 80);
 
   if (!name) return res.status(400).json({ error: 'Guest name is required.' });
   if (!isValidEmail(email)) return res.status(400).json({ error: 'Email address looks invalid.' });
@@ -332,7 +416,7 @@ app.post('/api/admin/guests', asyncHandler(async (req, res) => {
   const duplicate = duplicateGuestMessage(getDb().guests, email, phone);
   if (duplicate) return res.status(409).json({ error: duplicate });
 
-  const guest = createGuest({ name, email, phone, note });
+  const guest = createGuest({ name, email, phone, note, duty });
   logActivity({
     kind: 'guest',
     outcome: 'info',
@@ -547,6 +631,14 @@ async function updateGuest(req, res, next) {
     }
   }
 
+  if (req.body?.duty !== undefined) {
+    const duty = cleanString(req.body.duty, 80);
+    if (duty !== (guest.duty || '')) {
+      guest.duty = duty;
+      changed.push('duty');
+    }
+  }
+
   if (req.body?.revoked !== undefined) {
     const shouldRevoke = Boolean(req.body.revoked);
     if (shouldRevoke && !guest.revokedAt) {
@@ -733,6 +825,19 @@ app.get('/api/admin/activity', (req, res) => {
   }
   res.json({ activity: entries.slice(0, limit), total: getDb().activity.length });
 });
+
+app.delete('/api/admin/gaming/:id', asyncHandler(async (req, res) => {
+  const booking = findBookingById(req.params.id);
+  if (!booking) return res.status(404).json({ error: 'Booking not found.' });
+  deleteGamingBooking(booking.id);
+  logActivity({
+    kind: 'gaming',
+    outcome: 'info',
+    message: `Gaming slot ${booking.slot} (${booking.name}) was freed.`,
+  });
+  await commit();
+  res.json({ deleted: true, ...gamingPayload() });
+}));
 
 app.get('/api/admin/settings', (req, res) => {
   res.json({ settings: getSettings() });

@@ -102,12 +102,13 @@ async function run() {
   // Add a guest.
   res = await request('/api/admin/guests', {
     method: 'POST',
-    body: { name: 'Maya Fernandes', email: 'maya@example.com', phone: '+1 555 010 1001', note: 'Vegetarian' },
+    body: { name: 'Maya Fernandes', email: 'maya@example.com', phone: '+1 555 010 1001', note: 'Vegetarian', duty: 'Grill master' },
   });
   expectEqual(res.status, 201, 'guest is created');
   const maya = res.data.guest;
   assert(/^BBQ-0001$/.test(maya.id), 'guest ID is sequential');
   assert(maya.token.length >= 12, 'guest gets a random pass token');
+  expectEqual(maya.duty, 'Grill master', 'guest duty is saved');
 
   res = await request('/api/admin/guests', {
     method: 'POST',
@@ -117,11 +118,11 @@ async function run() {
 
   // Import CSV with duplicates and missing names.
   const csv = [
-    'name,email,phone,note',
-    'Arjun Mehta,arjun@example.com,+1 555 010 1002,',
-    'Sofia Alvarez,sofia@example.com,,Brings dessert',
-    'Maya Copy,maya@example.com,,',
-    ',noname@example.com,,',
+    'name,email,phone,duty,note',
+    'Arjun Mehta,arjun@example.com,+1 555 010 1002,Marinades,',
+    'Sofia Alvarez,sofia@example.com,,Set up plates,Brings dessert',
+    'Maya Copy,maya@example.com,,,',
+    ',noname@example.com,,,',
   ].join('\n');
   res = await request('/api/admin/guests/import', { method: 'POST', body: { csv } });
   expectEqual(res.status, 200, 'CSV import runs');
@@ -135,6 +136,10 @@ async function run() {
   const arjun = res.data.guests.find((guest) => guest.name === 'Arjun Mehta');
   const sofia = res.data.guests.find((guest) => guest.name === 'Sofia Alvarez');
   assert(arjun && sofia, 'imported guests are in the list');
+  expectEqual(arjun.duty, 'Marinades', 'CSV duty column is imported');
+  res = await request(`/api/admin/guests/${encodeURIComponent(arjun.id)}`, { method: 'PATCH', body: { duty: 'Grill and marinades' } });
+  expectEqual(res.status, 200, 'guest duty can be edited');
+  expectEqual(res.data.guest.duty, 'Grill and marinades', 'edited duty is saved');
 
   // Public pass page and image.
   res = await request(`/api/pass/${maya.token}`, { auth: false });
@@ -228,6 +233,96 @@ async function run() {
   const denied = res.data.activity.filter((entry) => entry.outcome === 'denied').length;
   assert(admitted >= 2, 'activity records admissions');
   assert(denied >= 3, 'activity records denied entries');
+
+  // Gaming slots: 7 one-hour slots from 10 AM to 5 PM. Only a valid guest pass books.
+  res = await request('/api/admin/guests', {
+    method: 'POST',
+    body: { name: 'Rohan Das', email: 'rohan@example.com', phone: '+1 555 010 1004' },
+  });
+  expectEqual(res.status, 201, 'second guest is created for gaming');
+  const rohan = res.data.guest;
+
+  res = await request('/api/admin/guests', {
+    method: 'POST',
+    body: { name: 'Ishita Roy', email: 'ishita@example.com', phone: '+1 555 010 1005' },
+  });
+  expectEqual(res.status, 201, 'third guest is created for gaming');
+  const ishita = res.data.guest;
+
+  res = await request('/api/gaming', { auth: false });
+  expectEqual(res.status, 200, 'gaming slots load publicly');
+  expectEqual(res.data.slots.length, 7, 'seven gaming slots exist');
+  expectEqual(res.data.slots[0].slot, '10:00', 'first gaming slot starts at 10 AM');
+  expectEqual(res.data.slots[6].slot, '16:00', 'last gaming slot starts at 4 PM');
+  assert(res.data.slots.every((slot) => slot.available), 'all gaming slots start free');
+
+  res = await request('/api/gaming/verify', { method: 'POST', body: { code: maya.token }, auth: false });
+  expectEqual(res.status, 200, 'a valid guest pass is verified');
+  expectEqual(res.data.guest.name, 'Maya Fernandes', 'the verified name comes from the guest list');
+
+  res = await request('/api/gaming/verify', { method: 'POST', body: { code: 'not-a-real-pass' }, auth: false });
+  expectEqual(res.status, 404, 'an unknown pass code is rejected');
+
+  res = await request('/api/gaming/bookings', {
+    method: 'POST',
+    body: { slot: '10:00', name: 'Maya Fernandes', game: 'Valorant' },
+    auth: false,
+  });
+  expectEqual(res.status, 400, 'a booking without a pass code is rejected');
+
+  res = await request('/api/gaming/bookings', {
+    method: 'POST',
+    body: { slot: '10:00', code: maya.token, game: 'Valorant' },
+    auth: false,
+  });
+  expectEqual(res.status, 201, 'a guest with a valid pass can book');
+  expectEqual(res.data.booking.slot, '10:00', 'booking keeps the chosen slot');
+  expectEqual(res.data.booking.name, 'Maya Fernandes', 'booking uses the name from the guest list');
+
+  res = await request('/api/gaming/bookings', {
+    method: 'POST',
+    body: { slot: '10:00', code: rohan.token, game: 'GTA V' },
+    auth: false,
+  });
+  expectEqual(res.status, 409, 'a taken slot rejects a second booking');
+
+  res = await request('/api/gaming/bookings', {
+    method: 'POST',
+    body: { slot: '09:00', code: rohan.token, game: 'GTA V' },
+    auth: false,
+  });
+  expectEqual(res.status, 400, 'a slot outside 10 AM to 5 PM is rejected');
+
+  // Race: two guests try to book the same slot at the same time. One wins.
+  const raceSlot = '11:00';
+  const race = await Promise.all([
+    request('/api/gaming/bookings', { method: 'POST', body: { slot: raceSlot, code: maya.token, game: 'GTA V' }, auth: false }),
+    request('/api/gaming/bookings', { method: 'POST', body: { slot: raceSlot, code: rohan.token, game: 'Tekken 8' }, auth: false }),
+  ]);
+  const raceStatuses = race.map((item) => item.status).sort();
+  expectEqual(raceStatuses.join(','), '201,409', 'only one of two racing bookings wins the slot');
+
+  // A revoked pass cannot verify or book.
+  res = await request(`/api/admin/guests/${encodeURIComponent(ishita.id)}`, { method: 'PATCH', body: { revoked: true } });
+  expectEqual(res.status, 200, 'third guest pass is revoked');
+  res = await request('/api/gaming/verify', { method: 'POST', body: { code: ishita.token }, auth: false });
+  expectEqual(res.status, 403, 'a revoked pass fails verification');
+  res = await request('/api/gaming/bookings', {
+    method: 'POST',
+    body: { slot: '12:00', code: ishita.token, game: 'GTA V' },
+    auth: false,
+  });
+  expectEqual(res.status, 403, 'a revoked pass cannot book a slot');
+
+  res = await request('/api/gaming', { auth: false });
+  const bookedTen = res.data.slots.find((slot) => slot.slot === '10:00');
+  expectEqual(bookedTen.available, false, 'a booked slot shows as taken');
+  const bookingId = bookedTen.booking.id;
+
+  res = await request(`/api/admin/gaming/${encodeURIComponent(bookingId)}`, { method: 'DELETE' });
+  expectEqual(res.status, 200, 'admin can free a gaming slot');
+  res = await request('/api/gaming', { auth: false });
+  expectEqual(res.data.slots.find((slot) => slot.slot === '10:00').available, true, 'freed slot is free again');
 
   // Logout ends the session.
   res = await request('/api/admin/logout', { method: 'POST' });

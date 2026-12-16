@@ -3,7 +3,7 @@ import { AlertTriangle, Save, ShieldCheck, ShieldOff, Trash2, UserPlus } from 'l
 import Modal from '../components/Modal.jsx';
 import { api } from '../lib/api.js';
 
-const EMPTY = { name: '', email: '', phone: '', note: '' };
+const EMPTY = { name: '', email: '', phone: '', note: '', duty: '' };
 
 export default function GuestFormModal({ open, onClose, guest, onSaved, onDeleteRequest }) {
   const [form, setForm] = useState(EMPTY);
@@ -16,7 +16,13 @@ export default function GuestFormModal({ open, onClose, guest, onSaved, onDelete
     if (!open) return;
     setForm(
       guest
-        ? { name: guest.name || '', email: guest.email || '', phone: guest.phone || '', note: guest.note || '' }
+        ? {
+            name: guest.name || '',
+            email: guest.email || '',
+            phone: guest.phone || '',
+            note: guest.note || '',
+            duty: guest.duty || '',
+          }
         : EMPTY
     );
     setError('');
@@ -45,6 +51,7 @@ export default function GuestFormModal({ open, onClose, guest, onSaved, onDelete
         email: form.email.trim(),
         phone: form.phone.trim(),
         note: form.note.trim(),
+        duty: form.duty.trim(),
       };
       const data = isEdit
         ? await api(`/api/admin/guests/${encodeURIComponent(guest.id)}`, { method: 'PATCH', body: payload })
@@ -134,6 +141,20 @@ export default function GuestFormModal({ open, onClose, guest, onSaved, onDelete
               autoComplete="off"
             />
           </div>
+        </div>
+
+        <div className="field">
+          <label htmlFor="guest-duty">Duty on the day</label>
+          <input
+            id="guest-duty"
+            type="text"
+            value={form.duty}
+            onChange={update('duty')}
+            maxLength={80}
+            placeholder="e.g. Grill master, Marinades, Set up plates…"
+            autoComplete="off"
+          />
+          <small className="field-hint">What this person will handle at the party. Free text.</small>
         </div>
 
         <div className="field">

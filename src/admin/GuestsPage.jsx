@@ -118,7 +118,7 @@ export default function GuestsPage() {
     return guests.filter((guest) => {
       if (filter !== 'all' && guest.status !== filter) return false;
       if (!q) return true;
-      return [guest.name, guest.email, guest.phone, guest.id, guest.note].some((value) =>
+      return [guest.name, guest.email, guest.phone, guest.id, guest.note, guest.duty].some((value) =>
         String(value || '').toLowerCase().includes(q)
       );
     });
@@ -282,7 +282,7 @@ export default function GuestsPage() {
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search name, email, phone or pass ID"
+              placeholder="Search name, email, phone, duty or pass ID"
             />
             {query ? (
               <button type="button" className="search-clear" onClick={() => setQuery('')} aria-label="Clear search">
@@ -366,6 +366,7 @@ export default function GuestsPage() {
                   <tr>
                     <th>Guest</th>
                     <th>Contact</th>
+                    <th>Duty</th>
                     <th>Pass ID</th>
                     <th>Status</th>
                     <th className="align-right">Actions</th>
@@ -393,6 +394,13 @@ export default function GuestsPage() {
                           {guest.phone ? <span>{guest.phone}</span> : null}
                           {!guest.email && !guest.phone ? <span className="muted">No contact added</span> : null}
                         </div>
+                      </td>
+                      <td data-label="Duty">
+                        {guest.duty ? (
+                          <span className="guest-duty">{guest.duty}</span>
+                        ) : (
+                          <span className="muted">Not assigned</span>
+                        )}
                       </td>
                       <td data-label="Pass ID">
                         <span className="mono pass-id-chip">{guest.id}</span>

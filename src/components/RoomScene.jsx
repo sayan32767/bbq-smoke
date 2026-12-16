@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ROOM, COLORS, LAYOUT } from '../room/roomConfig.js';
@@ -137,29 +138,42 @@ function photoTexture() {
   });
 }
 
-// Cloth cover with wavy green and yellow lines on the cabinet.
+// Printed cloth cover with delicate wavy lines and soft fabric grain on the cabinet.
 function coverTexture() {
   return canvasTexture(
     256,
     256,
     (ctx, w, h) => {
-      ctx.fillStyle = '#f2ecd8';
+      ctx.fillStyle = '#f3ede0';
       ctx.fillRect(0, 0, w, h);
-      const colours = ['#4d8a2e', '#e0b72e', '#3f7a36', '#e6c33a'];
-      for (let row = 0; row < 8; row += 1) {
+      // Subtle linen weave.
+      ctx.strokeStyle = 'rgba(180, 168, 145, 0.14)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < w; i += 6) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i, h);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, i);
+        ctx.lineTo(w, i);
+        ctx.stroke();
+      }
+      const colours = ['rgba(77, 138, 46, 0.55)', 'rgba(216, 174, 42, 0.55)', 'rgba(63, 122, 54, 0.55)'];
+      for (let row = 0; row < 10; row += 1) {
         ctx.strokeStyle = colours[row % colours.length];
-        ctx.lineWidth = 7;
+        ctx.lineWidth = 3;
         ctx.beginPath();
         for (let x = 0; x <= w; x += 8) {
-          const y = row * 32 + 16 + Math.sin((x / w) * Math.PI * 4 + row * 1.3) * 9;
+          const y = row * 25.6 + 12 + Math.sin((x / w) * Math.PI * 4 + row * 1.3) * 5.5;
           if (x === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
         ctx.stroke();
       }
     },
-    2,
-    2
+    3,
+    3
   );
 }
 
@@ -167,6 +181,8 @@ function coverTexture() {
 // The scene reads sizes and positions from roomConfig.js.
 export default function RoomScene() {
   const mountRef = useRef(null);
+  const navigate = useNavigate();
+  const [hoverTip, setHoverTip] = useState(null);
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -199,7 +215,7 @@ export default function RoomScene() {
     scene.background = new THREE.Color('#f4ead2');
 
     const camera = new THREE.PerspectiveCamera(72, 1, 0.1, 100);
-    camera.position.set(0.7, 1.7, 1.1);
+    camera.position.set(0.7, 1.75, 1.45);
 
     // Lights.
     scene.add(new THREE.HemisphereLight(0xfff8e6, 0x8a7a66, 1.25));
@@ -398,8 +414,8 @@ export default function RoomScene() {
     /* --------------------------- Window and curtains --------------------------- */
     const winZ = LAYOUT.window.z;
     const winY = LAYOUT.window.y;
-    const winWidth = 0.9; // along z, ends with the cabinet
-    const winHeight = 1.1;
+    const winWidth = 1.64; // extends along z behind the arch of the bed headboard
+    const winHeight = 1.06;
     const xWall = -halfW + 0.02;
 
     // Window frame (wooden) on the yellow left wall.
@@ -422,21 +438,20 @@ export default function RoomScene() {
       addBox(scene, [0.045, winHeight, 0.03], frameMat, [xWall + 0.02, winY, winZ + dz]);
     }
 
-    // Curtain rod across the wall, below the AC.
+    // Curtain rod across the wall, below the AC and slightly wider than the window on both sides.
     const rodMat = standard(COLORS.curtainRod, { metalness: 0.55, roughness: 0.35 });
-    const rodY = 1.86;
-    // The rod ends shortly after the window ends on both sides.
-    const rodStart = winZ - winWidth / 2 - 0.02;
-    const rodEnd = winZ + winWidth / 2 + 0.12;
+    const rodY = winY + winHeight / 2 + 0.15;
+    const rodStart = winZ - winWidth / 2 - 0.16;
+    const rodEnd = winZ + winWidth / 2 + 0.18;
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, rodEnd - rodStart, 12), rodMat);
     rod.rotation.x = Math.PI / 2;
-    rod.position.set(-halfW + 0.11, rodY, (rodStart + rodEnd) / 2);
+    rod.position.set(-halfW + 0.09, rodY, (rodStart + rodEnd) / 2);
     scene.add(rod);
-    addCylinder(scene, 0.035, 0.035, 0.06, rodMat, [-halfW + 0.11, rodY, rodEnd], null, 12).rotation.x = Math.PI / 2;
-    addCylinder(scene, 0.035, 0.035, 0.06, rodMat, [-halfW + 0.11, rodY, rodStart], null, 12).rotation.x = Math.PI / 2;
+    addCylinder(scene, 0.035, 0.035, 0.06, rodMat, [-halfW + 0.09, rodY, rodEnd], null, 12).rotation.x = Math.PI / 2;
+    addCylinder(scene, 0.035, 0.035, 0.06, rodMat, [-halfW + 0.09, rodY, rodStart], null, 12).rotation.x = Math.PI / 2;
 
-    // Curtain: red drapes cover the lower part of the window.
-    const curtainX = -halfW + 0.1;
+    // Curtain: single full-width red drape covering the lower window in front of the mullions and behind the headboard.
+    const curtainX = -halfW + 0.09;
     const curtainZ = winZ;
     const curtainWidth = winWidth + 0.12; // matches the outer window frame
     const drapeBottom = 0.5;
@@ -454,89 +469,133 @@ export default function RoomScene() {
     scene.add(drape);
 
     /* -------------------------------- Bed -------------------------------- */
-    // Headboard on the left wall. The bed runs along +x and has one rounded front corner.
+    // Headboard on the left wall. The bed runs along +x almost to the exit door.
     const bed = furniture('bed');
     bed.position.set(LAYOUT.bed.x, 0, LAYOUT.bed.z);
     const bedWood = standard(COLORS.bedWood);
-    // Bed base: 1.95 long (x, left to right) by 1.3 wide (z).
-    const bedBase = roundedSlab(bed, 1.95, 1.32, 0.27, 0.22, bedWood, [0.04, 0, 0]);
+    // Bed base: 2.22 long (x, left to right) by 1.54 wide (z).
+    const bedBase = roundedSlab(bed, 2.22, 1.54, 0.33, 0.22, bedWood, [0, 0, 0]);
     bedBase.userData.furnitureId = 'bed';
     pickables.push(bedBase);
-    // Headboard against the left wall, on the short end of the bed. It spans the bed width.
+    // Headboard against the left wall, in front of the red curtain.
     const headShape = new THREE.Shape();
-    headShape.moveTo(-0.64, 0);
-    headShape.lineTo(0.64, 0);
-    headShape.lineTo(0.64, 0.5);
-    headShape.quadraticCurveTo(0.5, 0.92, 0, 0.92);
-    headShape.quadraticCurveTo(-0.5, 0.92, -0.64, 0.5);
+    headShape.moveTo(-0.74, 0);
+    headShape.lineTo(0.74, 0);
+    headShape.lineTo(0.74, 0.6);
+    headShape.quadraticCurveTo(0.56, 1.06, 0, 1.06);
+    headShape.quadraticCurveTo(-0.56, 1.06, -0.74, 0.6);
     const headboard = new THREE.Mesh(
       new THREE.ExtrudeGeometry(headShape, { depth: 0.08, bevelEnabled: false }),
       bedWood
     );
     headboard.rotation.y = Math.PI / 2;
-    headboard.position.set(-0.94, 0, 0);
+    headboard.position.set(-1.135, 0, 0);
     headboard.castShadow = true;
     headboard.userData.furnitureId = 'bed';
     pickables.push(headboard);
     bed.add(headboard);
 
-    // Clean bed with one white sheet and red flowers. The sheet follows the whole
-    // cot shape, including the rounded front corner.
+    // Clean bed with one white sheet and red flowers.
     const sheetMat = standard(0xffffff, { map: sheetTexture(), roughness: 0.9 });
-    const sheet = roundedSlab(bed, 1.93, 1.3, 0.2, 0.22, sheetMat, [0.04, 0.27, 0]);
+    const sheet = roundedSlab(bed, 2.2, 1.52, 0.24, 0.22, sheetMat, [0, 0.33, 0]);
     sheet.userData.furnitureId = 'bed';
     pickables.push(sheet);
 
     /* ------------------ Blue and pink cabinet with cloth cover ------------------ */
-    // Sits against the left wall between the bed and the back wall.
+    // Sits against the left wall between the bed and the temple.
     const sideCab = new THREE.Group();
     sideCab.position.set(LAYOUT.sideCabinet.x, 0, LAYOUT.sideCabinet.z);
     scene.add(sideCab);
     const blueMat = standard(COLORS.cabinetBlue, { roughness: 0.7 });
     const pinkMat = standard(COLORS.cabinetPink, { roughness: 0.75 });
-    // Cabinet height is slightly above the bed height (about 0.56 m). It is 0.9 m wide along z.
-    addBox(sideCab, [0.62, 0.54, 0.9], blueMat, [0, 0.27, 0]);
+    // Cabinet height is 0.56 m; width along z is 1.36 m, flush with the bed.
+    addBox(sideCab, [0.62, 0.54, 1.36], blueMat, [0, 0.27, 0]);
     // Four tall pink panels in a row across the front (+x face), each with a thicker blue border.
-    for (const pz of [-0.33, -0.11, 0.11, 0.33]) {
-      addBox(sideCab, [0.02, 0.44, 0.19], blueMat, [0.32, 0.27, pz]);
-      addBox(sideCab, [0.02, 0.43, 0.18], standard(0x1f3f7a), [0.322, 0.27, pz]);
-      addBox(sideCab, [0.025, 0.36, 0.12], pinkMat, [0.326, 0.27, pz]);
+    for (const pz of [-0.495, -0.165, 0.165, 0.495]) {
+      addBox(sideCab, [0.02, 0.44, 0.29], blueMat, [0.32, 0.27, pz]);
+      addBox(sideCab, [0.02, 0.43, 0.28], standard(0x1f3f7a), [0.322, 0.27, pz]);
+      addBox(sideCab, [0.025, 0.36, 0.2], pinkMat, [0.326, 0.27, pz]);
     }
-    // Cloth cover over the top with a short overhang. Top stays empty.
-    const coverMat = standard(0xffffff, { map: coverTexture(), roughness: 0.95, side: THREE.DoubleSide });
-    addBox(sideCab, [0.7, 0.02, 0.98], coverMat, [0.02, 0.55, 0]);
-    addBox(sideCab, [0.02, 0.06, 0.98], coverMat, [0.37, 0.52, 0]);
-    addBox(sideCab, [0.7, 0.06, 0.02], coverMat, [0.02, 0.52, 0.5]);
-    addBox(sideCab, [0.7, 0.06, 0.02], coverMat, [0.02, 0.52, -0.5]);
+    // Thin draped cloth cover over the top with soft rippled skirts hanging over the front and sides.
+    const coverMat = standard(0xffffff, { map: coverTexture(), roughness: 0.96, side: THREE.DoubleSide });
+    const clothTop = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 1.39), coverMat);
+    clothTop.rotation.x = -Math.PI / 2;
+    clothTop.position.set(0.015, 0.544, 0);
+    clothTop.receiveShadow = true;
+    sideCab.add(clothTop);
+
+    function addClothFlap(width, height, x, y, z, rotY) {
+      const geo = new THREE.PlaneGeometry(width, height, 24, 4);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i += 1) {
+        const px = pos.getX(i);
+        const py = pos.getY(i);
+        // Keep the top edge flush with the cabinet top, and ripple softly toward the bottom hem.
+        const t = Math.max(0, 0.5 - py / height);
+        const ripple = Math.sin((px / width) * Math.PI * 7) * 0.009 * t;
+        pos.setZ(i, ripple + 0.004 * t);
+      }
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, coverMat);
+      mesh.position.set(x, y, z);
+      mesh.rotation.y = rotY;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      sideCab.add(mesh);
+    }
+
+    addClothFlap(1.39, 0.1, 0.345, 0.494, 0, Math.PI / 2);
+    addClothFlap(0.66, 0.1, 0.015, 0.494, 0.695, 0);
+    addClothFlap(0.66, 0.1, 0.015, 0.494, -0.695, Math.PI);
 
     /* ---------------------------- Temple cabinet ---------------------------- */
+    // Fills the full corner width between the back wall and the blue-pink cabinet; top peak matches drapeTop (~1.34 m).
     const temple = furniture('temple');
     temple.position.set(LAYOUT.temple.x, 0, LAYOUT.temple.z);
     temple.rotation.y = Math.PI / 2; // front faces the room from the yellow wall
-    temple.scale.set(2.24, 1, 1.24); // same depth as the cabinet; ends before the window starts
-    const templeWood = standard(0x8b5a34);
-    const templeDark = standard(0x5f3a1f);
-    // Minimal temple: low cabinet with an open niche and a small dome. Peak is about 1.0 m.
-    addBox(temple, [0.58, 0.46, 0.5], templeWood, [0, 0.23, 0], 'temple');
-    addBox(temple, [0.58, 0.05, 0.5], templeDark, [0, 0.485, 0.02], 'temple');
-    for (const px of [-0.27, 0.27]) {
-      addBox(temple, [0.05, 0.4, 0.05], templeWood, [px, 0.68, -0.21]);
-      addBox(temple, [0.05, 0.4, 0.05], templeWood, [px, 0.68, 0.24]);
+    const templeWood = standard(0x7c4a26, { roughness: 0.65 });
+    const templeDark = standard(0x522e15, { roughness: 0.7 });
+    const templeDomeMat = standard(0x9a592b, { metalness: 0.22, roughness: 0.48 });
+    const brassMat = standard(COLORS.brass, { metalness: 0.65, roughness: 0.3 });
+
+    const templeW = 1.02;
+    const legX = templeW / 2 - 0.04; // ±0.47
+
+    // Lower wooden stand (0 to 0.58 m) with legs, lower shelf, and upper apron box.
+    for (const lx of [-legX, legX]) {
+      for (const lz of [-0.2, 0.2]) {
+        addBox(temple, [0.05, 0.54, 0.05], templeDark, [lx, 0.27, lz], 'temple');
+      }
     }
-    addBox(temple, [0.58, 0.4, 0.04], templeWood, [0, 0.68, -0.22]);
-    addBox(temple, [0.58, 0.05, 0.5], templeDark, [0, 0.88, 0.02], 'temple');
-    // Triangular top on the temple.
-    const roofShape = new THREE.Shape();
-    roofShape.moveTo(-0.29, 0);
-    roofShape.lineTo(0.29, 0);
-    roofShape.lineTo(0, 0.14);
-    roofShape.closePath();
-    const roof = new THREE.Mesh(
-      new THREE.ExtrudeGeometry(roofShape, { depth: 0.5, bevelEnabled: false }),
-      standard(0xb56a2e, { metalness: 0.35, roughness: 0.5 })
+    addBox(temple, [templeW - 0.06, 0.035, 0.44], templeWood, [0, 0.12, 0], 'temple');
+    addBox(temple, [templeW - 0.06, 0.14, 0.42], templeWood, [0, 0.46, 0], 'temple');
+    addBox(temple, [templeW, 0.04, 0.5], templeDark, [0, 0.56, 0.01], 'temple');
+
+    // Open sanctum (0.58 to 0.94 m) with four slim pillars and back panel.
+    for (const px of [-legX, legX]) {
+      addBox(temple, [0.036, 0.36, 0.036], templeWood, [px, 0.76, -0.2], 'temple');
+      addBox(temple, [0.036, 0.36, 0.036], templeWood, [px, 0.76, 0.22], 'temple');
+    }
+    addBox(temple, [templeW - 0.08, 0.36, 0.025], templeWood, [0, 0.76, -0.21], 'temple');
+    // Canopy cornice above the pillars.
+    addBox(temple, [templeW, 0.045, 0.5], templeDark, [0, 0.96, 0.01], 'temple');
+
+    // Stepped shikhara base, curved dome, and small brass finial (top at ~1.34 m, matching drapeTop).
+    addBox(temple, [0.68, 0.04, 0.38], templeWood, [0, 1.0, 0], 'temple');
+    addBox(temple, [0.44, 0.035, 0.28], templeDark, [0, 1.038, 0], 'temple');
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.62),
+      templeDomeMat
     );
-    roof.position.set(0, 0.9, -0.25);
-    temple.add(roof);
+    dome.scale.set(1, 1.12, 0.9);
+    dome.position.set(0, 1.05, 0);
+    dome.castShadow = true;
+    dome.receiveShadow = true;
+    dome.userData.furnitureId = 'temple';
+    pickables.push(dome);
+    temple.add(dome);
+    addCylinder(temple, 0.022, 0.032, 0.035, brassMat, [0, 1.245, 0], 'temple', 12);
+    addCylinder(temple, 0.004, 0.016, 0.075, brassMat, [0, 1.3, 0], 'temple', 12);
 
     /* --------------------------- Gaming station -------------------------- */
     // Desk against the green back wall. The chair faces the desk from the room side.
@@ -605,15 +664,17 @@ export default function RoomScene() {
     gaming.add(cord);
     addBox(gaming, [0.09, 0.09, 0.02], standard(0xf1efe8), [0.48, 0.36, -0.25], 'gaming-desk');
 
-    // PC tower sits on top of the wooden chair, near the door. Plain black box with one line.
-    addBox(scene, [0.24, 0.42, 0.18], standard(0x14171e, { metalness: 0.35, roughness: 0.4 }), [0.45, 0.6925, -1.72], 'gaming-pc');
-    addBox(scene, [0.2, 0.012, 0.01], standard(0x3a3e47), [0.45, 0.6925, -1.625], 'gaming-pc');
+    // PC tower sits on top of the wooden chair, near the door. Plain black box with one vertical bar.
+    const pcX = LAYOUT.sideChair.x - 0.02;
+    const pcZ = LAYOUT.sideChair.z;
+    addBox(scene, [0.22, 0.42, 0.22], standard(0x14171e, { metalness: 0.35, roughness: 0.4 }), [pcX, 0.6925, pcZ], 'gaming-pc');
+    addBox(scene, [0.014, 0.34, 0.01], standard(0x3a3e47), [pcX, 0.6925, pcZ + 0.112], 'gaming-pc');
     // Cable from the wall socket, along the floor, up to the PC on the chair.
     const pcCableCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.155, 0.33, -2.29),
-      new THREE.Vector3(0.2, 0.08, -2.22),
-      new THREE.Vector3(0.36, 0.03, -1.98),
-      new THREE.Vector3(0.45, 0.56, -1.83),
+      new THREE.Vector3(0.155, 0.33, backZ + 0.01),
+      new THREE.Vector3(0.2, 0.08, backZ + 0.08),
+      new THREE.Vector3(0.36, 0.03, pcZ - 0.26),
+      new THREE.Vector3(pcX, 0.56, pcZ - 0.11),
     ]);
     scene.add(new THREE.Mesh(new THREE.TubeGeometry(pcCableCurve, 24, 0.008, 6), darkMat));
 
@@ -624,23 +685,24 @@ export default function RoomScene() {
     scene.add(gamingChair);
     const chairBlack = standard(0x1c1d22, { roughness: 0.55 });
     const chairRed = standard(COLORS.red, { roughness: 0.55 });
-    // Star base with five wheels.
+    // Star base with five wheels (central hub avoids coplanar overlap between arms).
+    addCylinder(gamingChair, 0.055, 0.055, 0.052, chairBlack, [0, 0.092, 0], 'gaming-desk', 12);
     for (let i = 0; i < 5; i += 1) {
       const angle = (i / 5) * Math.PI * 2;
-      const arm = addBox(gamingChair, [0.06, 0.04, 0.3], chairBlack, [Math.sin(angle) * 0.15, 0.09, Math.cos(angle) * 0.15], 'gaming-desk');
+      const arm = addBox(gamingChair, [0.06, 0.04, 0.24], chairBlack, [Math.sin(angle) * 0.17, 0.09, Math.cos(angle) * 0.17], 'gaming-desk');
       arm.rotation.y = angle;
       addCylinder(gamingChair, 0.035, 0.035, 0.05, chairBlack, [Math.sin(angle) * 0.28, 0.05, Math.cos(angle) * 0.28], 'gaming-desk', 10).rotation.z = Math.PI / 2;
     }
     addCylinder(gamingChair, 0.04, 0.04, 0.32, darkMat, [0, 0.27, 0], 'gaming-desk', 12);
-    // Seat with red side bolsters.
-    addBox(gamingChair, [0.5, 0.1, 0.48], chairBlack, [0, 0.47, 0], 'gaming-desk');
-    addBox(gamingChair, [0.07, 0.12, 0.48], chairRed, [-0.25, 0.48, 0], 'gaming-desk');
-    addBox(gamingChair, [0.07, 0.12, 0.48], chairRed, [0.25, 0.48, 0], 'gaming-desk');
-    // Backrest with red sides.
-    addBox(gamingChair, [0.48, 0.66, 0.09], chairBlack, [0, 0.86, 0.23], 'gaming-desk');
-    addBox(gamingChair, [0.08, 0.66, 0.1], chairRed, [-0.24, 0.86, 0.23], 'gaming-desk');
-    addBox(gamingChair, [0.08, 0.66, 0.1], chairRed, [0.24, 0.86, 0.23], 'gaming-desk');
-    addBox(gamingChair, [0.24, 0.1, 0.09], chairRed, [0, 0.66, 0.23], 'gaming-desk');
+    // Seat with red side bolsters (non-coplanar bounds to prevent z-fighting).
+    addBox(gamingChair, [0.42, 0.1, 0.48], chairBlack, [0, 0.47, 0], 'gaming-desk');
+    addBox(gamingChair, [0.08, 0.12, 0.49], chairRed, [-0.24, 0.48, 0], 'gaming-desk');
+    addBox(gamingChair, [0.08, 0.12, 0.49], chairRed, [0.24, 0.48, 0], 'gaming-desk');
+    // Backrest with red sides and forward lumbar pad (non-coplanar bounds).
+    addBox(gamingChair, [0.4, 0.66, 0.09], chairBlack, [0, 0.86, 0.23], 'gaming-desk');
+    addBox(gamingChair, [0.085, 0.67, 0.105], chairRed, [-0.235, 0.86, 0.23], 'gaming-desk');
+    addBox(gamingChair, [0.085, 0.67, 0.105], chairRed, [0.235, 0.86, 0.23], 'gaming-desk');
+    addBox(gamingChair, [0.24, 0.11, 0.035], chairRed, [0, 0.66, 0.175], 'gaming-desk');
     // Armrests.
     for (const ax of [-0.28, 0.28]) {
       addBox(gamingChair, [0.05, 0.2, 0.05], chairBlack, [ax, 0.58, 0.02], 'gaming-desk');
@@ -697,8 +759,8 @@ export default function RoomScene() {
     const cableCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-0.04, 1.58, backZ + 0.04),
       new THREE.Vector3(0.0, 1.2, backZ + 0.05),
-      new THREE.Vector3(0.02, 0.7, backZ + 0.05),
-      new THREE.Vector3(0.0, 0.48, backZ + 0.09),
+      new THREE.Vector3(0.01, 0.9, backZ + 0.05),
+      new THREE.Vector3(0.0, 0.74, backZ + 0.07),
     ]);
     scene.add(new THREE.Mesh(new THREE.TubeGeometry(cableCurve, 16, 0.006, 6), darkMat));
 
@@ -717,16 +779,18 @@ export default function RoomScene() {
     addBox(cupboard, [0.035, 0.2, 0.03], standard(0xc79a3a, { metalness: 0.6, roughness: 0.35 }), [-0.26, 1.05, -0.05], 'wardrobe');
     addBox(cupboard, [0.035, 0.2, 0.03], standard(0xc79a3a, { metalness: 0.6, roughness: 0.35 }), [-0.26, 1.05, 0.05], 'wardrobe');
 
-    // Dressing unit: wooden frame, left half with three glass shelves, right half with an arch mirror.
+    // Bengali-style showcase: wide left glass-slider section + original-width right arch mirror.
     const dressing = furniture('wardrobe');
     dressing.position.set(LAYOUT.dressing.x, 0, LAYOUT.dressing.z);
     const dressWood = standard(0x7a4c2a, { roughness: 0.55 });
     const dressWoodDark = standard(0x4f2e17, { roughness: 0.6 });
     const glassMat = standard(0xbcd6da, {
-      roughness: 0.08,
-      metalness: 0.35,
+      roughness: 0.12,
+      metalness: 0.25,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.34,
+      depthWrite: false,
+      side: THREE.DoubleSide,
     });
     const mirrorMat = standard(0xcfe4e8, {
       roughness: 0.05,
@@ -734,48 +798,76 @@ export default function RoomScene() {
       emissive: 0x7aa2b8,
       emissiveIntensity: 0.25,
     });
-    // Wooden back panel and frame: 1.9 high, 0.95 wide (z), 0.34 deep (x).
-    addBox(dressing, [0.3, 1.9, 0.96], dressWood, [0, 0.95, 0], 'wardrobe');
-    addBox(dressing, [0.34, 0.1, 1.0], dressWoodDark, [0, 1.92, 0], 'wardrobe');
-    addBox(dressing, [0.34, 0.12, 1.0], dressWoodDark, [0, 0.06, 0], 'wardrobe');
 
-    // Left half (z from -0.48 to 0): glass shelves, starting a little lower.
-    const leftZ = -0.24;
-    addBox(dressing, [0.04, 1.74, 0.03], dressWoodDark, [-0.16, 0.98, -0.48], 'wardrobe');
-    addBox(dressing, [0.04, 1.74, 0.03], dressWoodDark, [-0.16, 0.98, 0], 'wardrobe');
+    const glassW = 1.06;
+    const mirrorW = 0.48;
+    const showcaseW = glassW + mirrorW; // 1.54 m total width along z
+    const leftEdge = -showcaseW / 2; // -0.77
+    const splitZ = leftEdge + glassW; // +0.29
+    const rightEdge = showcaseW / 2; // +0.77
+
+    // Recessed wooden back panel (creates real shelf cavity behind the glass), plus top/bottom plinths.
+    addBox(dressing, [0.14, 1.9, showcaseW], dressWood, [0.08, 0.95, 0], 'wardrobe');
+    addBox(dressing, [0.36, 0.1, showcaseW + 0.04], dressWoodDark, [-0.01, 1.92, 0], 'wardrobe');
+    addBox(dressing, [0.36, 0.12, showcaseW + 0.04], dressWoodDark, [-0.01, 0.06, 0], 'wardrobe');
+
+    // Left section (-0.77 to +0.29): wider glass-slider showcase bays.
+    // Full-depth side walls and continuous front rails meet the top/bottom plinths cleanly.
+    const leftZ = leftEdge + glassW / 2; // -0.24
+    addBox(dressing, [0.32, 1.76, 0.035], dressWoodDark, [-0.02, 1.0, leftEdge], 'wardrobe');
+    addBox(dressing, [0.32, 1.76, 0.035], dressWoodDark, [-0.02, 1.0, splitZ], 'wardrobe');
+    // Solid lower wooden cabinet base below the glass sliders (y = 0.12 to 0.36).
+    addBox(dressing, [0.3, 0.24, glassW - 0.02], dressWood, [-0.01, 0.24, leftZ], 'wardrobe');
+    addBox(dressing, [0.04, 0.24, 0.022], dressWoodDark, [-0.16, 0.24, leftZ], 'wardrobe');
+    // Continuous shelf boards & front rails connecting cleanly from leftEdge to splitZ.
     for (const sy of [0.36, 0.675, 0.99, 1.305, 1.62]) {
-      addBox(dressing, [0.04, 0.035, 0.46], dressWoodDark, [-0.16, sy, leftZ], 'wardrobe');
+      addBox(dressing, [0.19, 0.035, glassW], dressWoodDark, [-0.085, sy, leftZ], 'wardrobe');
     }
+    // Center vertical slider divider flush with the horizontal rails and lower seam.
+    addBox(dressing, [0.04, 1.26, 0.022], dressWoodDark, [-0.16, 0.99, leftZ], 'wardrobe');
+    // Non-overlapping glass slider panes set cleanly in front of the shelf cavity (no z-fighting).
+    const paneW = glassW / 2 - 0.03;
+    const glassGeo = new THREE.PlaneGeometry(paneW, 0.28);
     for (const sy of [0.52, 0.835, 1.15, 1.4625]) {
-      addBox(dressing, [0.02, 0.28, 0.42], glassMat, [-0.15, sy, leftZ], 'wardrobe');
+      for (const [gx, gz] of [
+        [-0.152, leftEdge + glassW * 0.25],
+        [-0.158, leftEdge + glassW * 0.75],
+      ]) {
+        const pane = new THREE.Mesh(glassGeo, glassMat);
+        pane.rotation.y = -Math.PI / 2;
+        pane.position.set(gx, sy, gz);
+        pane.userData.furnitureId = 'wardrobe';
+        pickables.push(pane);
+        dressing.add(pane);
+      }
     }
-    // Small items on the shelves.
-    addBox(dressing, [0.09, 0.12, 0.14], standard(0xd8d2c2), [-0.06, 0.45, leftZ - 0.08], 'wardrobe');
-    addBox(dressing, [0.08, 0.1, 0.1], standard(0x8a3a3a), [-0.06, 0.79, leftZ + 0.09], 'wardrobe');
+    // Small items sitting on the shelves behind the glass.
+    addBox(dressing, [0.09, 0.12, 0.14], standard(0xd8d2c2), [-0.06, 0.45, leftZ - 0.28], 'wardrobe');
+    addBox(dressing, [0.08, 0.1, 0.1], standard(0x8a3a3a), [-0.06, 0.79, leftZ + 0.24], 'wardrobe');
+    addBox(dressing, [0.09, 0.11, 0.11], standard(0xc79a3a), [-0.06, 1.1, leftZ - 0.06], 'wardrobe');
 
-    // Right half (z from 0 to 0.48): arch mirror with padding. The arch top ends
-    // at the top glass shelf (y = 1.62). The lower part is plain brown.
-    addBox(dressing, [0.04, 1.74, 0.03], dressWoodDark, [-0.16, 0.98, 0.48], 'wardrobe');
+    // Right section (+0.29 to +0.77): solid backing with arch mirror (no line above the mirror arch).
+    const mirrorZ = splitZ + mirrorW / 2; // +0.53
+    addBox(dressing, [0.3, 1.76, mirrorW - 0.02], dressWood, [-0.01, 1.0, mirrorZ], 'wardrobe');
+    addBox(dressing, [0.32, 1.76, 0.035], dressWoodDark, [-0.02, 1.0, rightEdge], 'wardrobe');
     const mirrorBottom = 0.62;
     const archBase = 1.46;
     const mirrorHalf = 0.16;
-    // Plain brown lower panel below the mirror.
-    addBox(dressing, [0.04, 0.48, 0.44], dressWood, [-0.16, 0.36, 0.24], 'wardrobe');
-    addBox(dressing, [0.02, archBase - mirrorBottom, mirrorHalf * 2], mirrorMat, [-0.17, (archBase + mirrorBottom) / 2, 0.24], 'wardrobe');
+    addBox(dressing, [0.02, archBase - mirrorBottom, mirrorHalf * 2], mirrorMat, [-0.162, (archBase + mirrorBottom) / 2, mirrorZ], 'wardrobe');
     const archMirror = new THREE.Mesh(new THREE.CircleGeometry(mirrorHalf, 24, 0, Math.PI), mirrorMat);
     archMirror.rotation.y = -Math.PI / 2;
-    archMirror.position.set(-0.17, archBase, 0.24);
+    archMirror.position.set(-0.162, archBase, mirrorZ);
     archMirror.userData.furnitureId = 'wardrobe';
     pickables.push(archMirror);
     dressing.add(archMirror);
-    // Wooden arch frame.
-    const archFrame = new THREE.Mesh(new THREE.TorusGeometry(mirrorHalf, 0.022, 6, 24, Math.PI), dressWoodDark);
+    // Wooden arch frame: torus center and vertical/bottom bars aligned at mirrorZ ± mirrorHalf and x = -0.172.
+    const archFrame = new THREE.Mesh(new THREE.TorusGeometry(mirrorHalf, 0.02, 8, 24, Math.PI), dressWoodDark);
     archFrame.rotation.y = Math.PI / 2;
-    archFrame.position.set(-0.18, archBase, 0.24);
+    archFrame.position.set(-0.172, archBase, mirrorZ);
     dressing.add(archFrame);
-    addBox(dressing, [0.04, archBase - mirrorBottom, 0.03], dressWoodDark, [-0.18, (archBase + mirrorBottom) / 2, 0.24 - mirrorHalf - 0.025], 'wardrobe');
-    addBox(dressing, [0.04, archBase - mirrorBottom, 0.03], dressWoodDark, [-0.18, (archBase + mirrorBottom) / 2, 0.24 + mirrorHalf + 0.025], 'wardrobe');
-    addBox(dressing, [0.04, 0.03, mirrorHalf * 2 + 0.08], dressWoodDark, [-0.18, mirrorBottom - 0.015, 0.24], 'wardrobe');
+    addBox(dressing, [0.036, archBase - mirrorBottom, 0.04], dressWoodDark, [-0.172, (archBase + mirrorBottom) / 2, mirrorZ - mirrorHalf], 'wardrobe');
+    addBox(dressing, [0.036, archBase - mirrorBottom, 0.04], dressWoodDark, [-0.172, (archBase + mirrorBottom) / 2, mirrorZ + mirrorHalf], 'wardrobe');
+    addBox(dressing, [0.036, 0.04, mirrorHalf * 2 + 0.04], dressWoodDark, [-0.172, mirrorBottom, mirrorZ], 'wardrobe');
 
     /* ----------------------------- Controls ------------------------------ */
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -785,7 +877,7 @@ export default function RoomScene() {
     controls.enablePan = false;
     // Limits keep the camera inside the side walls, so the wall backs stay hidden.
     controls.minDistance = 0.3;
-    controls.maxDistance = 3.0;
+    controls.maxDistance = 3.5;
     controls.minPolarAngle = 0.5;
     controls.maxPolarAngle = Math.PI / 2 - 0.03;
     controls.minAzimuthAngle = -Math.PI;
@@ -815,7 +907,70 @@ export default function RoomScene() {
       renderer.render(scene, camera);
     });
 
+    const gamingPickables = pickables.filter(
+      (mesh) => mesh.userData.furnitureId === 'gaming-desk' || mesh.userData.furnitureId === 'gaming-pc'
+    );
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downPos = null;
+
+    function hitGaming(clientX, clientY) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(gamingPickables, false);
+      if (hits.length === 0) return null;
+      return {
+        x: Math.min(rect.width - 16, Math.max(16, clientX - rect.left)),
+        y: Math.max(44, clientY - rect.top - 14),
+      };
+    }
+
+    function onPointerMove(e) {
+      const hit = hitGaming(e.clientX, e.clientY);
+      if (hit) {
+        renderer.domElement.style.cursor = 'pointer';
+        setHoverTip(hit);
+      } else {
+        renderer.domElement.style.cursor = '';
+        setHoverTip(null);
+      }
+    }
+
+    function onPointerDown(e) {
+      downPos = { x: e.clientX, y: e.clientY };
+    }
+
+    function onPointerUp(e) {
+      if (!downPos) return;
+      const dx = e.clientX - downPos.x;
+      const dy = e.clientY - downPos.y;
+      downPos = null;
+      if (Math.hypot(dx, dy) > 6) return;
+      if (hitGaming(e.clientX, e.clientY)) {
+        navigate('/gaming');
+      }
+    }
+
+    function onPointerLeave() {
+      downPos = null;
+      renderer.domElement.style.cursor = '';
+      setHoverTip(null);
+    }
+
+    const dom = renderer.domElement;
+    dom.addEventListener('pointermove', onPointerMove);
+    dom.addEventListener('pointerdown', onPointerDown);
+    dom.addEventListener('pointerup', onPointerUp);
+    dom.addEventListener('pointerleave', onPointerLeave);
+
     return () => {
+      dom.removeEventListener('pointermove', onPointerMove);
+      dom.removeEventListener('pointerdown', onPointerDown);
+      dom.removeEventListener('pointerup', onPointerUp);
+      dom.removeEventListener('pointerleave', onPointerLeave);
       renderer.setAnimationLoop(null);
       observer.disconnect();
       controls.dispose();
@@ -837,5 +992,13 @@ export default function RoomScene() {
     };
   }, []);
 
-  return <div className="room-canvas" ref={mountRef} role="img" aria-label="3D view of the host's bedroom" />;
+  return (
+    <div className="room-canvas" ref={mountRef} role="img" aria-label="3D view of the host's bedroom">
+      {hoverTip ? (
+        <div className="room-tooltip" style={{ left: `${hoverTip.x}px`, top: `${hoverTip.y}px` }}>
+          Click to book a gaming slot
+        </div>
+      ) : null}
+    </div>
+  );
 }

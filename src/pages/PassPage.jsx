@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Gamepad2,
   LockKeyhole,
   MapPin,
   Navigation,
@@ -47,7 +48,15 @@ export default function PassPage() {
     setData(null);
     api(`/api/pass/${encodeURIComponent(token)}`)
       .then((result) => {
-        if (active) setData(result);
+        if (active) {
+          setData(result);
+          // Remember this pass on this device so the gaming page can use it.
+          try {
+            if (result?.guest?.token) window.localStorage.setItem('bbq_pass_code', result.guest.token);
+          } catch {
+            // Storage may be blocked in private mode. The guest can paste the code.
+          }
+        }
       })
       .catch((err) => {
         if (active) {
@@ -304,6 +313,10 @@ export default function PassPage() {
                 Get directions
               </a>
             ) : null}
+            <Link className="btn btn-outline" to="/gaming">
+              <Gamepad2 size={18} aria-hidden="true" />
+              Book a gaming slot
+            </Link>
           </div>
         </section>
 

@@ -202,7 +202,7 @@
 
 /* -------------------------------- Home: hero ------------------------------- */
 .hero {
-  padding: 146px 0 100px;
+  padding: 172px 0 108px;
   border-bottom: 3px solid var(--br-ink);
   background:
     radial-gradient(circle at 1px 1px, rgba(20, 32, 24, 0.14) 1.6px, transparent 0) 0 0 / 22px 22px,
@@ -333,27 +333,39 @@
 }
 
 .hero-sticker {
-  top: -34px;
-  right: -26px;
+  top: -30px;
+  right: -20px;
+  width: 140px;
+  height: 140px;
+  padding: 12px;
+  gap: 1px;
   border: 2.5px solid var(--br-ink);
   background: var(--br-orange);
   color: #fff8e6;
   box-shadow: 5px 5px 0 var(--br-ink);
-  transform: rotate(9deg);
+  transform: rotate(8deg);
 }
 
 .hero-sticker strong {
+  margin: 3px 0 2px;
+  font-size: 1.12rem;
   font-weight: 760;
+  line-height: 1.05;
+  white-space: nowrap;
 }
 
 .hero-sticker span {
-  font-size: 0.52rem;
-  letter-spacing: 0.1em;
+  font-size: 0.5rem;
+  letter-spacing: 0.06em;
+  line-height: 1.25;
+  white-space: nowrap;
 }
 
 .hero-sticker small {
-  font-size: 0.43rem;
-  letter-spacing: 0.04em;
+  font-size: 0.44rem;
+  letter-spacing: 0.03em;
+  line-height: 1.25;
+  white-space: nowrap;
 }
 
 .hero-date-chip {
@@ -1684,7 +1696,87 @@
   box-shadow: 3px 3px 0 var(--br-orange);
 }
 
+/* ------------------------------ Home: explore ------------------------------ */
+.explore-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.explore-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 26px;
+  border: 3px solid var(--br-ink);
+  border-radius: 24px;
+  box-shadow: var(--br-shadow);
+}
+
+.explore-card-room {
+  background: var(--br-yellow);
+  color: var(--br-ink);
+}
+
+.explore-card-gaming {
+  background: var(--paper);
+  color: var(--br-ink);
+}
+
+.explore-card-terrace {
+  background: #ffd9a0;
+  color: var(--br-ink);
+}
+
+.explore-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 2.5px solid var(--br-ink);
+  border-radius: 16px;
+  background: var(--br-ink);
+  color: var(--br-yellow);
+  box-shadow: 3px 3px 0 rgba(20, 32, 24, 0.25);
+}
+
+.explore-kicker {
+  margin: 4px 0 0;
+  color: var(--br-orange);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.explore-card h3 {
+  margin: 0;
+  font-family: 'Fraunces Variable', Georgia, serif;
+  font-size: clamp(1.5rem, 2.4vw, 2rem);
+  font-weight: 800;
+  line-height: 1.08;
+}
+
+.explore-card p:not(.explore-kicker) {
+  margin: 0 0 8px;
+  font-size: 0.94rem;
+  line-height: 1.55;
+  color: #443d2e;
+  font-weight: 500;
+}
+
+.explore-card .btn {
+  margin-top: auto;
+}
+
 /* ================================ Responsive =============================== */
+@media (max-width: 780px) {
+  .explore-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 980px) {
   .pass-stub {
     border-top: 2px dashed rgba(255, 243, 214, 0.22);
@@ -1711,7 +1803,7 @@
 
 @media (max-width: 780px) {
   .hero {
-    padding: 118px 0 78px;
+    padding: 136px 0 84px;
   }
 
   .hero-grid {
@@ -1773,10 +1865,23 @@
   }
 
   .hero-sticker {
-    top: -28px;
+    top: -26px;
     right: -2px;
-    width: 102px;
-    height: 102px;
+    width: 114px;
+    height: 114px;
+    padding: 10px;
+  }
+
+  .hero-sticker strong {
+    font-size: 0.95rem;
+  }
+
+  .hero-sticker span {
+    font-size: 0.44rem;
+  }
+
+  .hero-sticker small {
+    font-size: 0.4rem;
   }
 
   .hero-date-chip {

@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
+  Box,
   CalendarPlus,
   Clock,
   CupSoda,
   Drumstick,
   ExternalLink,
   Flame,
+  Gamepad2,
   MapPin,
   PartyPopper,
   QrCode,
@@ -194,6 +196,9 @@ export default function HomePage() {
             <a href="#details">The details</a>
             <a href="#menu">The pictures</a>
             <a href="#entry">The gate</a>
+            <Link to="/room">3D room</Link>
+            <Link to="/terrace">3D terrace</Link>
+            <Link to="/gaming">Gaming slots</Link>
           </nav>
           <a className="btn btn-dark btn-sm" href="#find-pass">
             <Ticket size={16} aria-hidden="true" />
@@ -431,6 +436,66 @@ export default function HomePage() {
           </div>
         </section>
 
+        <section className="section explore-section" id="more" aria-labelledby="explore-title">
+          <div className="container">
+            <div className="section-head">
+              <div>
+                <p className="eyebrow">More at the party</p>
+                <h2 id="explore-title">
+                  Look around the room.
+                  <br />
+                  <em>See the terrace. Book the gaming PC.</em>
+                </h2>
+              </div>
+              <p className="section-lead">
+                Three things to try: a 3D view of the host’s bedroom, the terrace where the barbecue happens, and
+                one-hour gaming slots from 10 AM to 5 PM.
+              </p>
+            </div>
+
+            <div className="explore-grid">
+              <article className="explore-card explore-card-room">
+                <span className="explore-icon">
+                  <Box size={26} aria-hidden="true" />
+                </span>
+                <p className="explore-kicker">3D room view</p>
+                <h3>Step into the host’s room.</h3>
+                <p>See the bedroom in 3D. Drag to turn the room. Scroll to zoom.</p>
+                <Link className="btn btn-dark" to="/room">
+                  Open the 3D room
+                  <ArrowRight size={17} aria-hidden="true" />
+                </Link>
+              </article>
+
+              <article className="explore-card explore-card-terrace">
+                <span className="explore-icon">
+                  <Flame size={26} aria-hidden="true" />
+                </span>
+                <p className="explore-kicker">3D terrace view</p>
+                <h3>See where the barbecue happens.</h3>
+                <p>The grill, the sauce table, and the speaker. Drag to turn. Scroll to zoom.</p>
+                <Link className="btn btn-dark" to="/terrace">
+                  Open the 3D terrace
+                  <ArrowRight size={17} aria-hidden="true" />
+                </Link>
+              </article>
+
+              <article className="explore-card explore-card-gaming">
+                <span className="explore-icon">
+                  <Gamepad2 size={26} aria-hidden="true" />
+                </span>
+                <p className="explore-kicker">Gaming PC · 10 AM to 5 PM</p>
+                <h3>Book a one-hour gaming slot.</h3>
+                <p>Pick a time and a game. A booked slot turns grey for everyone. You need a valid guest pass to book.</p>
+                <Link className="btn btn-primary" to="/gaming">
+                  Book a gaming slot
+                  <ArrowRight size={17} aria-hidden="true" />
+                </Link>
+              </article>
+            </div>
+          </div>
+        </section>
+
         <section className="section menu-section" id="menu">
           <div className="container">
             <div className="section-head section-head-light">
@@ -600,6 +665,9 @@ export default function HomePage() {
           </div>
           <div className="footer-links">
             <a href="#find-pass">My pass</a>
+            <Link to="/room">3D room</Link>
+            <Link to="/terrace">3D terrace</Link>
+            <Link to="/gaming">Gaming slots</Link>
             <Link to="/admin">Staff login</Link>
           </div>
         </div>
