@@ -269,18 +269,6 @@ function SlotsScreen({ game, gaming, loadingGaming, gamingError, onRefresh, admi
                   <strong>{slotLabel(item.slot)}</strong>
                   {taken ? <span className="slot-taken">Booked</span> : <span className="slot-free">Free · Tap to pick</span>}
                 </button>
-                {taken && admin ? (
-                  <button
-                    type="button"
-                    className="slot-free-btn"
-                    onClick={() => onFree(item.booking)}
-                    disabled={freeingId === item.booking?.id}
-                    title="Free this slot (admin only)"
-                  >
-                    <X size={14} aria-hidden="true" />
-                    {freeingId === item.booking?.id ? '…' : `Free slot · ${item.booking?.name || ''}`}
-                  </button>
-                ) : null}
               </div>
             );
           })}

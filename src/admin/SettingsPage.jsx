@@ -52,6 +52,7 @@ export default function SettingsPage() {
   const [clearError, setClearError] = useState('');
   const [clearBusy, setClearBusy] = useState(false);
   const [confirmingClear, setConfirmingClear] = useState(false);
+  const [dangerUnlocked, setDangerUnlocked] = useState(false);
   const { notify } = useToast();
 
   useEffect(() => {
@@ -204,7 +205,14 @@ export default function SettingsPage() {
       <header className="admin-page-head">
         <div>
           <p className="eyebrow">Event settings</p>
-          <h1>Event details.</h1>
+          <h1
+            onClick={(e) => {
+              if (e.detail >= 3) setDangerUnlocked((prev) => !prev);
+            }}
+            style={{ userSelect: 'none' }}
+          >
+            Event details.
+          </h1>
           <p className="admin-page-sub">These details appear on the public page and on every pass you print. Keep them accurate.</p>
         </div>
         <div className="admin-head-actions">
@@ -510,6 +518,7 @@ export default function SettingsPage() {
           </div>
           ) : null}
 
+          {dangerUnlocked ? (
           <div className="preview-card preview-card-danger">
             <p className="eyebrow">Danger zone</p>
             <h3>Clear the database</h3>
@@ -536,6 +545,7 @@ export default function SettingsPage() {
               ) : null}
             </div>
           </div>
+          ) : null}
         </aside>
       </form>
     </div>
