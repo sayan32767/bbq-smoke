@@ -199,6 +199,7 @@ export default function HomePage() {
             <Link to="/room">3D room</Link>
             <Link to="/terrace">3D terrace</Link>
             <Link to="/gaming">Gaming slots</Link>
+            <Link to="/order">Order</Link>
           </nav>
           <a className="btn btn-dark btn-sm" href="#find-pass">
             <Ticket size={16} aria-hidden="true" />
@@ -668,6 +669,7 @@ export default function HomePage() {
             <Link to="/room">3D room</Link>
             <Link to="/terrace">3D terrace</Link>
             <Link to="/gaming">Gaming slots</Link>
+            <Link to="/order">Order</Link>
             <Link to="/admin">Staff login</Link>
           </div>
         </div>

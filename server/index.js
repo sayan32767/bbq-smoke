@@ -10,6 +10,7 @@ import {
   getSettings,
   saveSettings,
   createGuest,
+  normalizeDuties,
   findGuestById,
   findGuestByToken,
   deleteGuest,
@@ -29,6 +30,18 @@ import {
   findBookingById,
   bookGamingSlot,
   deleteGamingBooking,
+  getGames,
+  createGame,
+  updateGame,
+  deleteGame,
+  getItems,
+  voteItem,
+  createItem,
+  updateItem,
+  deleteItem,
+  getPayments,
+  createPayment,
+  deletePayment,
 } from './store.js';
 import {
   checkPasscode,
@@ -159,6 +172,7 @@ function validateSettings(input) {
 
 function guestStatus(guest) {
   if (guest.revokedAt) return 'revoked';
+  if (guest.checkedOutAt) return 'checked_out';
   if (guest.checkedInAt) return 'checked_in';
   return 'waiting';
 }
@@ -169,6 +183,7 @@ function publicPass(guest) {
     name: guest.name,
     token: guest.token,
     checkedInAt: guest.checkedInAt,
+    checkedOutAt: guest.checkedOutAt || null,
     status: guestStatus(guest),
   };
 }
@@ -261,12 +276,29 @@ function guestFromPass(value) {
   const guest = findGuestByToken(code);
   if (!guest) return { error: 'We could not find a pass with this code. Check the code on your pass.', status: 404 };
   if (guest.revokedAt) return { error: 'This pass was cancelled. Ask the host to restore it.', status: 403 };
+  if (guest.checkedOutAt) return { error: 'You have already checked out, so you can no longer book a gaming slot.', status: 403 };
   return { guest };
 }
 
 app.get('/api/gaming', (req, res) => {
   res.json(gamingPayload());
 });
+
+app.get('/api/games', (req, res) => {
+  res.json({ games: getGames() });
+});
+
+app.get('/api/items', (req, res) => {
+  res.json({ items: getItems() });
+});
+
+app.post('/api/items/:id/request', asyncHandler(async (req, res) => {
+  const delta = Number(req.body?.delta) < 0 ? -1 : 1;
+  const item = voteItem(req.params.id, delta);
+  if (!item) return res.status(404).json({ error: 'Item not found.' });
+  await commit();
+  return res.json({ item, items: getItems() });
+}));
 
 // Check a guest pass before booking. Only the holder of a valid pass can book.
 app.post('/api/gaming/verify', asyncHandler(async (req, res) => {
@@ -408,7 +440,7 @@ app.post('/api/admin/guests', asyncHandler(async (req, res) => {
   const email = cleanEmail(req.body?.email);
   const phone = cleanString(req.body?.phone, 40);
   const note = cleanString(req.body?.note, 200);
-  const duty = cleanString(req.body?.duty, 80);
+  const duties = normalizeDuties(req.body?.duties !== undefined ? req.body.duties : req.body?.duty);
 
   if (!name) return res.status(400).json({ error: 'Guest name is required.' });
   if (!isValidEmail(email)) return res.status(400).json({ error: 'Email address looks invalid.' });
@@ -416,7 +448,7 @@ app.post('/api/admin/guests', asyncHandler(async (req, res) => {
   const duplicate = duplicateGuestMessage(getDb().guests, email, phone);
   if (duplicate) return res.status(409).json({ error: duplicate });
 
-  const guest = createGuest({ name, email, phone, note, duty });
+  const guest = createGuest({ name, email, phone, note, duties });
   logActivity({
     kind: 'guest',
     outcome: 'info',
@@ -631,10 +663,12 @@ async function updateGuest(req, res, next) {
     }
   }
 
-  if (req.body?.duty !== undefined) {
-    const duty = cleanString(req.body.duty, 80);
-    if (duty !== (guest.duty || '')) {
-      guest.duty = duty;
+  if (req.body?.duties !== undefined || req.body?.duty !== undefined) {
+    const nextDuties = normalizeDuties(req.body?.duties !== undefined ? req.body.duties : req.body?.duty);
+    const nextDutyStr = nextDuties.join(', ');
+    if (nextDutyStr !== (guest.duty || '')) {
+      guest.duties = nextDuties;
+      guest.duty = nextDutyStr;
       changed.push('duty');
     }
   }
@@ -722,6 +756,7 @@ app.post('/api/admin/guests/:id/undo-checkin', asyncHandler(async (req, res) => 
   if (!guest.checkedInAt) return res.status(400).json({ error: 'This guest is not checked in.' });
 
   guest.checkedInAt = null;
+  guest.checkedOutAt = null;
   guest.updatedAt = new Date().toISOString();
   logActivity({
     kind: 'manual',
@@ -732,6 +767,28 @@ app.post('/api/admin/guests/:id/undo-checkin', asyncHandler(async (req, res) => 
   });
   await commit();
   res.json({ guest: adminGuest(guest, originFor(req)), stats: getStats() });
+}));
+
+app.post('/api/admin/guests/:id/checkout', asyncHandler(async (req, res) => {
+  const guest = findGuestById(req.params.id);
+  if (!guest) return res.status(404).json({ error: 'Guest not found.' });
+  if (guest.revokedAt) return res.status(409).json({ error: 'This pass is revoked.' });
+  if (!guest.checkedInAt) return res.status(400).json({ error: 'This guest has not checked in yet.' });
+  if (guest.checkedOutAt) {
+    return res.status(409).json({ error: 'This guest is already checked out.', checkedOutAt: guest.checkedOutAt });
+  }
+
+  guest.checkedOutAt = new Date().toISOString();
+  guest.updatedAt = guest.checkedOutAt;
+  const entry = logActivity({
+    kind: 'manual',
+    outcome: 'info',
+    guestId: guest.id,
+    guestName: guest.name,
+    message: 'Checked out.',
+  });
+  await commit();
+  res.json({ guest: adminGuest(guest, originFor(req)), checkedOutAt: guest.checkedOutAt, activity: entry, stats: getStats() });
 }));
 
 app.post('/api/admin/scan', asyncHandler(async (req, res) => {
@@ -837,6 +894,183 @@ app.delete('/api/admin/gaming/:id', asyncHandler(async (req, res) => {
   });
   await commit();
   res.json({ deleted: true, ...gamingPayload() });
+}));
+
+app.get('/api/admin/games', (req, res) => {
+  res.json({ games: getGames() });
+});
+
+app.post('/api/admin/games', asyncHandler(async (req, res) => {
+  const title = cleanString(req.body?.title, 60);
+  const tag = cleanString(req.body?.tag, 40) || 'Game';
+  const rawImage = typeof req.body?.imageUrl === 'string' ? req.body.imageUrl.trim() : '';
+  if (!title) return res.status(400).json({ error: 'Game name is required.' });
+  if (rawImage && !/^https?:\/\/[^\s]+$/i.test(rawImage) && !/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(rawImage)) {
+    return res.status(400).json({ error: 'Thumbnail must be an image upload or http(s) URL.' });
+  }
+  if (rawImage.length > 700000) {
+    return res.status(413).json({ error: 'Thumbnail is too large. Use a smaller image.' });
+  }
+
+  const game = createGame({ title, tag, imageUrl: rawImage });
+  logActivity({ kind: 'gaming', outcome: 'info', message: `Added game: ${game.title}.` });
+  await commit();
+  return res.status(201).json({ game, games: getGames() });
+}));
+
+app.patch('/api/admin/games/:id', asyncHandler(async (req, res) => {
+  const title = cleanString(req.body?.title, 60);
+  const tag = cleanString(req.body?.tag, 40) || 'Game';
+  const rawImage = typeof req.body?.imageUrl === 'string' ? req.body.imageUrl.trim() : '';
+  if (!title) return res.status(400).json({ error: 'Game name is required.' });
+  if (rawImage && !/^https?:\/\/[^\s]+$/i.test(rawImage) && !/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(rawImage)) {
+    return res.status(400).json({ error: 'Thumbnail must be an image upload or http(s) URL.' });
+  }
+  if (rawImage.length > 700000) {
+    return res.status(413).json({ error: 'Thumbnail is too large. Use a smaller image.' });
+  }
+
+  const game = updateGame(req.params.id, { title, tag, imageUrl: rawImage });
+  if (!game) return res.status(404).json({ error: 'Game not found.' });
+  logActivity({ kind: 'gaming', outcome: 'info', message: `Updated game: ${game.title}.` });
+  await commit();
+  return res.json({ game, games: getGames() });
+}));
+
+app.delete('/api/admin/games/:id', asyncHandler(async (req, res) => {
+  const removed = deleteGame(req.params.id);
+  if (!removed) return res.status(404).json({ error: 'Game not found.' });
+  logActivity({ kind: 'gaming', outcome: 'info', message: `Removed game: ${removed.title}.` });
+  await commit();
+  return res.json({ deleted: true, games: getGames() });
+}));
+
+app.get('/api/admin/items', (req, res) => {
+  res.json({ items: getItems() });
+});
+
+app.post('/api/admin/items', asyncHandler(async (req, res) => {
+  const name = cleanString(req.body?.name, 80);
+  const category = cleanString(req.body?.category, 40) || 'BBQ';
+  const unit = cleanString(req.body?.unit, 24) || 'unit';
+  const rawImage = typeof req.body?.imageUrl === 'string' ? req.body.imageUrl.trim() : '';
+  if (!name) return res.status(400).json({ error: 'Item name is required.' });
+  if (rawImage && !/^https?:\/\/[^\s]+$/i.test(rawImage) && !/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(rawImage)) {
+    return res.status(400).json({ error: 'Photo must be an image upload or http(s) URL.' });
+  }
+  if (rawImage.length > 700000) {
+    return res.status(413).json({ error: 'Photo is too large. Use a smaller image.' });
+  }
+
+  const item = createItem({ name, category, unit, imageUrl: rawImage });
+  logActivity({
+    kind: 'item',
+    outcome: 'info',
+    message: `Added BBQ item: ${item.name}.`,
+  });
+  await commit();
+  return res.status(201).json({ item, items: getItems() });
+}));
+
+app.delete('/api/admin/items/:id', asyncHandler(async (req, res) => {
+  const removed = deleteItem(req.params.id);
+  if (!removed) return res.status(404).json({ error: 'Item not found.' });
+  logActivity({
+    kind: 'item',
+    outcome: 'info',
+    message: `Removed BBQ item: ${removed.name}.`,
+  });
+  await commit();
+  return res.json({ deleted: true, items: getItems() });
+}));
+
+app.patch('/api/admin/items/:id', asyncHandler(async (req, res) => {
+  const name = cleanString(req.body?.name, 80);
+  const category = cleanString(req.body?.category, 40) || 'BBQ';
+  const unit = cleanString(req.body?.unit, 24) || 'unit';
+  const rawImage = typeof req.body?.imageUrl === 'string' ? req.body.imageUrl.trim() : '';
+  if (!name) return res.status(400).json({ error: 'Item name is required.' });
+  if (rawImage && !/^https?:\/\/[^\s]+$/i.test(rawImage) && !/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(rawImage)) {
+    return res.status(400).json({ error: 'Photo must be an image upload or http(s) URL.' });
+  }
+  if (rawImage.length > 700000) {
+    return res.status(413).json({ error: 'Photo is too large. Use a smaller image.' });
+  }
+
+  const item = updateItem(req.params.id, { name, category, unit, imageUrl: rawImage });
+  if (!item) return res.status(404).json({ error: 'Item not found.' });
+  logActivity({
+    kind: 'item',
+    outcome: 'info',
+    message: `Updated BBQ item: ${item.name}.`,
+  });
+  await commit();
+  return res.json({ item, items: getItems() });
+}));
+
+app.post('/api/admin/items/:id/vote', asyncHandler(async (req, res) => {
+  const delta = Number(req.body?.delta) < 0 ? -1 : 1;
+  const item = voteItem(req.params.id, delta);
+  if (!item) return res.status(404).json({ error: 'Item not found.' });
+  await commit();
+  return res.json({ item, items: getItems() });
+}));
+
+app.get('/api/admin/payments', (req, res) => {
+  const guests = getDb().guests.filter((g) => !g.revokedAt).map((g) => ({ id: g.id, name: g.name }));
+  res.json({
+    payments: getPayments(),
+    guests,
+    items: getItems(),
+  });
+});
+
+app.post('/api/admin/payments', asyncHandler(async (req, res) => {
+  const guestId = cleanString(req.body?.guestId, 40);
+  const itemId = cleanString(req.body?.itemId, 60);
+  const quantity = Math.floor(Number(req.body?.quantity) || 0);
+  const amount = Number(req.body?.amount);
+  const note = cleanString(req.body?.note, 160);
+
+  const guest = findGuestById(guestId);
+  if (!guest) return res.status(400).json({ error: 'Choose a valid guest from the list.' });
+  const item = getItems().find((entry) => entry.id === itemId);
+  if (!item) return res.status(400).json({ error: 'Choose an item from the list.' });
+  if (quantity < 1 || quantity > 999) return res.status(400).json({ error: 'Quantity must be at least 1.' });
+  if (!Number.isFinite(amount) || amount < 0) return res.status(400).json({ error: 'Enter a valid amount.' });
+
+  const payment = createPayment({
+    guestId: guest.id,
+    guestName: guest.name,
+    itemId: item.id,
+    itemName: item.name,
+    quantity,
+    amount: Math.round(amount * 100) / 100,
+    note,
+  });
+  logActivity({
+    kind: 'payment',
+    outcome: 'info',
+    guestId: guest.id,
+    guestName: guest.name,
+    message: `${guest.name} logged ${quantity}x ${item.name} (₹${payment.amount}).`,
+  });
+  await commit();
+  return res.status(201).json({ payment, payments: getPayments() });
+}));
+
+app.delete('/api/admin/payments/:id', asyncHandler(async (req, res) => {
+  const removed = deletePayment(req.params.id);
+  if (!removed) return res.status(404).json({ error: 'Payment not found.' });
+  logActivity({
+    kind: 'payment',
+    outcome: 'info',
+    guestId: removed.guestId || null,
+    guestName: removed.guestName || '',
+    message: `Removed payment: ${removed.quantity}x ${removed.itemName} (₹${removed.amount}).`,
+  });
+  await commit();
+  return res.json({ deleted: true, payments: getPayments() });
 }));
 
 app.get('/api/admin/settings', (req, res) => {

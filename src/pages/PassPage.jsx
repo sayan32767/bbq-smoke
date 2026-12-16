@@ -143,7 +143,11 @@ export default function PassPage() {
   const venue = event.venueName || 'Location to be announced';
   const calendarUrl = googleCalendarUrl(event, typeof window !== 'undefined' ? window.location.href : '');
   const mapUrl = mapLinkFor(event);
-  const statusText = arrived ? `Used on ${formatDateTime(guest.checkedInAt)}` : 'Not used yet';
+  const statusText = guest.checkedOutAt
+    ? `Checked out on ${formatDateTime(guest.checkedOutAt)}`
+    : arrived
+      ? `Used on ${formatDateTime(guest.checkedInAt)}`
+      : 'Not used yet';
 
   return (
     <div className="pass-page">

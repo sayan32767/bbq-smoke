@@ -36,6 +36,29 @@ export const DEFAULT_SETTINGS = {
 // Gaming PC slots: one hour each, from 10:00 to 17:00.
 export const GAMING_SLOTS = ['10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00'];
 
+export const DEFAULT_GAMES = [
+  { id: 'ea-fc-26', title: 'EA FC 26', tag: 'Football', imageUrl: '', bg: 'linear-gradient(160deg, #0b3d24, #0f7a45)', updatedAt: null },
+  { id: 'valorant', title: 'Valorant', tag: 'Tactical shooter', imageUrl: '', bg: 'linear-gradient(160deg, #2a0d1c, #b3263a)', updatedAt: null },
+  { id: 'gta-v', title: 'GTA V', tag: 'Open world', imageUrl: '', bg: 'linear-gradient(160deg, #2b1a4a, #b83b6b 55%, #ff9d4d)', updatedAt: null },
+  { id: 'tekken-8', title: 'Tekken 8', tag: 'Fighting', imageUrl: '', bg: 'linear-gradient(160deg, #1c1c24, #8c1c1c 60%, #ff6b2c)', updatedAt: null },
+  { id: 'mortal-kombat-1', title: 'Mortal Kombat 1', tag: 'Fighting', imageUrl: '', bg: 'linear-gradient(160deg, #0d1f16, #1e6d3c 55%, #e0b13c)', updatedAt: null },
+  { id: 'counter-strike-2', title: 'Counter-Strike 2', tag: 'Tactical shooter', imageUrl: '', bg: 'linear-gradient(160deg, #17202b, #3d556e 55%, #f0a33b)', updatedAt: null },
+  { id: 'asphalt-9', title: 'Asphalt 9', tag: 'Racing', imageUrl: '', bg: 'linear-gradient(160deg, #150a2e, #5b2bc9 55%, #2ad4ff)', updatedAt: null },
+];
+
+export const DEFAULT_BBQ_ITEMS = [
+  { id: 'chicken-skewers', name: 'Chicken & Skewers', category: 'Protein', unit: 'kg', votes: 0, updatedAt: null },
+  { id: 'paneer-veggies', name: 'Paneer & Bell Peppers', category: 'Veg', unit: 'pack', votes: 0, updatedAt: null },
+  { id: 'charcoal-firestarters', name: 'Charcoal & Firestarters', category: 'Grill', unit: 'bag', votes: 0, updatedAt: null },
+  { id: 'marinade-spices', name: 'Marinade & Spices', category: 'Prep', unit: 'set', votes: 0, updatedAt: null },
+  { id: 'bbq-sauces', name: 'BBQ Sauce & Dips', category: 'Condiments', unit: 'bottle', votes: 0, updatedAt: null },
+  { id: 'butter-oil', name: 'Butter & Basting Oil', category: 'Prep', unit: 'pack', votes: 0, updatedAt: null },
+  { id: 'cold-drinks-ice', name: 'Cold Drinks & Ice', category: 'Drinks', unit: 'pack', votes: 0, updatedAt: null },
+  { id: 'buns-sides', name: 'Buns, Corn & Sides', category: 'Sides', unit: 'pack', votes: 0, updatedAt: null },
+  { id: 'skewers-foil', name: 'Metal Skewers & Foil', category: 'Grill', unit: 'pack', votes: 0, updatedAt: null },
+  { id: 'plates-napkins', name: 'Plates, Cups & Napkins', category: 'Supplies', unit: 'pack', votes: 0, updatedAt: null },
+];
+
 export function isValidGamingSlot(slot) {
   return GAMING_SLOTS.includes(slot);
 }
@@ -47,16 +70,43 @@ function emptyDb() {
     guests: [],
     activity: [],
     gaming: { bookings: [] },
+    games: DEFAULT_GAMES.map((g) => ({ ...g })),
+    items: DEFAULT_BBQ_ITEMS.map((item) => ({ ...item })),
+    payments: [],
     counters: { nextGuest: 1 },
     admin: { passcodeHash: '', sessionVersion: 0, mailPasscodeHash: '', mailVersion: 0 },
   };
 }
 
+export function normalizeDuties(raw) {
+  const list = Array.isArray(raw)
+    ? raw
+    : typeof raw === 'string'
+      ? raw.split(',')
+      : [];
+  const seen = new Set();
+  const out = [];
+  for (const entry of list) {
+    const cleaned = String(entry || '').trim().slice(0, 40);
+    if (!cleaned) continue;
+    const formatted = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+    const key = formatted.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(formatted);
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
 function normalizeGuest(raw) {
   if (!raw || typeof raw !== 'object') return null;
+  const duties = normalizeDuties(Array.isArray(raw.duties) && raw.duties.length > 0 ? raw.duties : raw.duty);
   return {
     ...raw,
-    duty: typeof raw.duty === 'string' ? raw.duty : '',
+    duties,
+    duty: duties.join(', '),
+    checkedOutAt: typeof raw.checkedOutAt === 'string' ? raw.checkedOutAt : null,
   };
 }
 
@@ -73,6 +123,70 @@ function normalizeBooking(raw) {
   };
 }
 
+function normalizeItem(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string') return null;
+  return {
+    id: raw.id,
+    name: typeof raw.name === 'string' ? raw.name : raw.id,
+    category: typeof raw.category === 'string' ? raw.category : 'BBQ',
+    unit: typeof raw.unit === 'string' ? raw.unit : 'unit',
+    imageUrl: typeof raw.imageUrl === 'string' ? raw.imageUrl : '',
+    votes: Number.isFinite(Number(raw.votes)) ? Math.max(0, Math.floor(Number(raw.votes))) : 0,
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : null,
+  };
+}
+
+function normalizeItems(rawItems) {
+  if (!Array.isArray(rawItems)) {
+    return DEFAULT_BBQ_ITEMS.map((def) => ({ ...def, imageUrl: '' }));
+  }
+  const byId = new Map();
+  for (const raw of rawItems) {
+    const item = normalizeItem(raw);
+    if (item) byId.set(item.id, item);
+  }
+  return Array.from(byId.values());
+}
+
+function normalizePayment(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string') return null;
+  return {
+    id: raw.id,
+    guestId: typeof raw.guestId === 'string' ? raw.guestId : '',
+    guestName: typeof raw.guestName === 'string' ? raw.guestName : '',
+    itemId: typeof raw.itemId === 'string' ? raw.itemId : '',
+    itemName: typeof raw.itemName === 'string' ? raw.itemName : '',
+    quantity: Number.isFinite(Number(raw.quantity)) ? Math.max(1, Math.floor(Number(raw.quantity))) : 1,
+    amount: Number.isFinite(Number(raw.amount)) ? Math.max(0, Number(raw.amount)) : 0,
+    note: typeof raw.note === 'string' ? raw.note : '',
+    createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date(0).toISOString(),
+  };
+}
+
+function normalizeGame(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string') return null;
+  return {
+    id: raw.id,
+    title: typeof raw.title === 'string' ? raw.title : raw.id,
+    tag: typeof raw.tag === 'string' ? raw.tag : 'Game',
+    imageUrl: typeof raw.imageUrl === 'string' ? raw.imageUrl : '',
+    bg: typeof raw.bg === 'string' ? raw.bg : 'linear-gradient(160deg, #1c1c24, #3d556e)',
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : null,
+  };
+}
+
+function normalizeGames(rawGames) {
+  if (!Array.isArray(rawGames)) {
+    return DEFAULT_GAMES.map((g) => ({ ...g }));
+  }
+  const byId = new Map();
+  for (const raw of rawGames) {
+    const g = normalizeGame(raw);
+    if (g) byId.set(g.id, g);
+  }
+  return Array.from(byId.values());
+}
+
 function normalizeDb(raw) {
   const fresh = emptyDb();
   if (!raw || typeof raw !== 'object') return fresh;
@@ -86,6 +200,9 @@ function normalizeDb(raw) {
         ? raw.gaming.bookings.map(normalizeBooking).filter(Boolean)
         : [],
     },
+    games: normalizeGames(raw.games),
+    items: normalizeItems(raw.items),
+    payments: Array.isArray(raw.payments) ? raw.payments.map(normalizePayment).filter(Boolean) : [],
     counters: {
       nextGuest: Number.isFinite(Number(raw.counters?.nextGuest)) && Number(raw.counters.nextGuest) >= 1
         ? Math.floor(Number(raw.counters.nextGuest))
@@ -374,11 +491,92 @@ function mergeExternal(freshRaw, ours, baseRaw) {
     guests,
     activity,
     gaming: { bookings: mergeBookings(base, fresh, ours) },
+    games: mergeGames(base, fresh, ours),
+    items: mergeItems(base, fresh, ours),
+    payments: mergePayments(base, fresh, ours),
     counters: {
       nextGuest: Math.max(ours.counters?.nextGuest || 1, fresh.counters?.nextGuest || 1),
     },
     admin: mergeAdmin(base, fresh, ours),
   };
+}
+
+function mergeGames(base, fresh, ours) {
+  const baseById = new Map((base?.games || []).map((g) => [g.id, g]));
+  const freshById = new Map((fresh?.games || []).map((g) => [g.id, g]));
+  const oursById = new Map((ours?.games || []).map((g) => [g.id, g]));
+  const allIds = new Set([...freshById.keys(), ...oursById.keys()]);
+  const out = [];
+  for (const id of allIds) {
+    const b = baseById.get(id);
+    const f = freshById.get(id);
+    const o = oursById.get(id);
+    if (!o) {
+      if (!b && f) out.push(f);
+      continue;
+    }
+    if (!f) {
+      if (!b) out.push(o);
+      continue;
+    }
+    const oChanged = !b || o.title !== b.title || o.tag !== b.tag || o.imageUrl !== b.imageUrl || o.updatedAt !== b.updatedAt;
+    const fChanged = !b || f.title !== b.title || f.tag !== b.tag || f.imageUrl !== b.imageUrl || f.updatedAt !== b.updatedAt;
+    if (oChanged && !fChanged) out.push(o);
+    else if (fChanged && !oChanged) out.push(f);
+    else out.push(String(o.updatedAt || '') >= String(f.updatedAt || '') ? o : f);
+  }
+  return normalizeGames(out);
+}
+
+function mergeItems(base, fresh, ours) {
+  const baseById = new Map((base?.items || []).map((i) => [i.id, i]));
+  const freshById = new Map((fresh?.items || []).map((i) => [i.id, i]));
+  const oursById = new Map((ours?.items || []).map((i) => [i.id, i]));
+  const allIds = new Set([...freshById.keys(), ...oursById.keys()]);
+  const out = [];
+  for (const id of allIds) {
+    const b = baseById.get(id);
+    const f = freshById.get(id);
+    const o = oursById.get(id);
+    if (!o) {
+      // Deleted by us if it was in base; otherwise newly added on the other server.
+      if (!b && f) out.push(f);
+      continue;
+    }
+    if (!f) {
+      // Deleted on the other server if it was in base; otherwise newly added by us.
+      if (!b) out.push(o);
+      continue;
+    }
+    const oChanged = !b || o.votes !== b.votes || o.updatedAt !== b.updatedAt;
+    const fChanged = !b || f.votes !== b.votes || f.updatedAt !== b.updatedAt;
+    if (oChanged && !fChanged) out.push(o);
+    else if (fChanged && !oChanged) out.push(f);
+    else out.push(String(o.updatedAt || '') >= String(f.updatedAt || '') ? o : f);
+  }
+  return normalizeItems(out);
+}
+
+function mergePayments(base, fresh, ours) {
+  const baseIds = new Set((base?.payments || []).map((p) => p.id));
+  const freshById = new Map((fresh?.payments || []).map((p) => [p.id, p]));
+  const oursById = new Map((ours?.payments || []).map((p) => [p.id, p]));
+  const out = [];
+  const seen = new Set();
+  for (const p of ours?.payments || []) {
+    if (seen.has(p.id)) continue;
+    seen.add(p.id);
+    if (baseIds.has(p.id) && !freshById.has(p.id)) continue;
+    out.push(p);
+  }
+  for (const p of fresh?.payments || []) {
+    if (seen.has(p.id)) continue;
+    seen.add(p.id);
+    if (baseIds.has(p.id) && !oursById.has(p.id)) continue;
+    out.push(p);
+  }
+  out.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  return out;
 }
 
 // Booking merge. A booking never changes, so a missing booking means
@@ -531,13 +729,17 @@ export function clearDatabase() {
   db.guests = [];
   db.activity = [];
   db.gaming = { bookings: [] };
+  db.games = DEFAULT_GAMES.map((g) => ({ ...g }));
+  db.items = DEFAULT_BBQ_ITEMS.map((item) => ({ ...item }));
+  db.payments = [];
   db.counters = { nextGuest: 1 };
   schedulePersist();
   return { guests: removedGuests, activity: removedActivity };
 }
 
-export function createGuest({ name, email = '', phone = '', note = '', duty = '' }) {
+export function createGuest({ name, email = '', phone = '', note = '', duty = '', duties = undefined }) {
   const now = new Date().toISOString();
+  const normalizedDuties = normalizeDuties(duties !== undefined ? duties : duty);
   const guest = {
     id: `BBQ-${String(db.counters.nextGuest).padStart(4, '0')}`,
     token: crypto.randomBytes(12).toString('base64url'),
@@ -545,10 +747,12 @@ export function createGuest({ name, email = '', phone = '', note = '', duty = ''
     email,
     phone,
     note,
-    duty,
+    duties: normalizedDuties,
+    duty: normalizedDuties.join(', '),
     createdAt: now,
     updatedAt: now,
     checkedInAt: null,
+    checkedOutAt: null,
     revokedAt: null,
     passEmailedAt: null,
   };
@@ -637,6 +841,129 @@ export function deleteGamingBooking(id) {
   const index = db.gaming.bookings.findIndex((booking) => booking.id === id);
   if (index === -1) return null;
   const [removed] = db.gaming.bookings.splice(index, 1);
+  return removed;
+}
+
+export function getGames() {
+  return [...(db.games || [])];
+}
+
+export function createGame({ title, tag = 'Game', imageUrl = '', bg = 'linear-gradient(160deg, #1c1c24, #3d556e)' }) {
+  const slug = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 32);
+  const id = `${slug || 'game'}-${crypto.randomBytes(3).toString('hex')}`;
+  const game = {
+    id,
+    title,
+    tag: tag || 'Game',
+    imageUrl: imageUrl || '',
+    bg,
+    updatedAt: new Date().toISOString(),
+  };
+  if (!Array.isArray(db.games)) db.games = [];
+  db.games.push(game);
+  return game;
+}
+
+export function updateGame(id, { title, tag, imageUrl }) {
+  const game = (db.games || []).find((entry) => entry.id === id);
+  if (!game) return null;
+  if (title !== undefined) game.title = title;
+  if (tag !== undefined) game.tag = tag || 'Game';
+  if (imageUrl !== undefined) game.imageUrl = imageUrl;
+  game.updatedAt = new Date().toISOString();
+  return game;
+}
+
+export function deleteGame(id) {
+  if (!Array.isArray(db.games)) return null;
+  const index = db.games.findIndex((entry) => entry.id === id);
+  if (index === -1) return null;
+  const [removed] = db.games.splice(index, 1);
+  return removed;
+}
+
+export function getItems() {
+  return [...(db.items || [])].sort((a, b) => b.votes - a.votes || a.name.localeCompare(b.name));
+}
+
+export function voteItem(id, delta) {
+  const item = (db.items || []).find((entry) => entry.id === id);
+  if (!item) return null;
+  item.votes = Math.max(0, item.votes + (delta >= 0 ? 1 : -1));
+  item.updatedAt = new Date().toISOString();
+  return item;
+}
+
+export function createItem({ name, category = 'BBQ', unit = 'unit', imageUrl = '' }) {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 32);
+  const id = `${slug || 'item'}-${crypto.randomBytes(3).toString('hex')}`;
+  const item = {
+    id,
+    name,
+    category: category || 'BBQ',
+    unit: unit || 'unit',
+    imageUrl: imageUrl || '',
+    votes: 0,
+    updatedAt: new Date().toISOString(),
+  };
+  if (!Array.isArray(db.items)) db.items = [];
+  db.items.push(item);
+  return item;
+}
+
+export function deleteItem(id) {
+  if (!Array.isArray(db.items)) return null;
+  const index = db.items.findIndex((entry) => entry.id === id);
+  if (index === -1) return null;
+  const [removed] = db.items.splice(index, 1);
+  return removed;
+}
+
+export function updateItem(id, { name, category, unit, imageUrl }) {
+  const item = (db.items || []).find((entry) => entry.id === id);
+  if (!item) return null;
+  if (name !== undefined) item.name = name;
+  if (category !== undefined) item.category = category || 'BBQ';
+  if (unit !== undefined) item.unit = unit || 'unit';
+  if (imageUrl !== undefined) item.imageUrl = imageUrl;
+  item.updatedAt = new Date().toISOString();
+  return item;
+}
+
+export function getPayments() {
+  return [...(db.payments || [])].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+}
+
+export function createPayment({ guestId, guestName, itemId, itemName, quantity, amount, note = '' }) {
+  const payment = {
+    id: crypto.randomUUID(),
+    guestId,
+    guestName,
+    itemId,
+    itemName,
+    quantity: Math.max(1, Math.floor(Number(quantity) || 1)),
+    amount: Math.max(0, Number(amount) || 0),
+    note,
+    createdAt: new Date().toISOString(),
+  };
+  if (!Array.isArray(db.payments)) db.payments = [];
+  db.payments.unshift(payment);
+  return payment;
+}
+
+export function deletePayment(id) {
+  if (!Array.isArray(db.payments)) return null;
+  const index = db.payments.findIndex((p) => p.id === id);
+  if (index === -1) return null;
+  const [removed] = db.payments.splice(index, 1);
   return removed;
 }
 

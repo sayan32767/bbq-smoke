@@ -28,64 +28,10 @@ import valorantPoster from '../assets/games/valorant.jpg';
 
 const PASS_KEY = 'bbq_pass_code';
 
-const GAMES = [
-  {
-    id: 'ea-fc-26',
-    title: 'EA FC 26',
-    tag: 'Football',
-    image: fcPoster,
-    bg: 'linear-gradient(160deg, #0b3d24, #0f7a45)',
-  },
-  {
-    id: 'valorant',
-    title: 'Valorant',
-    tag: 'Tactical shooter',
-    image: valorantPoster,
-    bg: 'linear-gradient(160deg, #2a0d1c, #b3263a)',
-  },
-  {
-    id: 'gta-v',
-    title: 'GTA V',
-    tag: 'Open world',
-    icon: Car,
-    bg: 'linear-gradient(160deg, #2b1a4a, #b83b6b 55%, #ff9d4d)',
-  },
-  {
-    id: 'tekken-8',
-    title: 'Tekken 8',
-    tag: 'Fighting',
-    icon: Swords,
-    bg: 'linear-gradient(160deg, #1c1c24, #8c1c1c 60%, #ff6b2c)',
-  },
-  {
-    id: 'mortal-kombat-1',
-    title: 'Mortal Kombat 1',
-    tag: 'Fighting',
-    icon: Flame,
-    bg: 'linear-gradient(160deg, #0d1f16, #1e6d3c 55%, #e0b13c)',
-  },
-  {
-    id: 'counter-strike-2',
-    title: 'Counter-Strike 2',
-    tag: 'Tactical shooter',
-    icon: Crosshair,
-    bg: 'linear-gradient(160deg, #17202b, #3d556e 55%, #f0a33b)',
-  },
-  {
-    id: 'asphalt-9',
-    title: 'Asphalt 9',
-    tag: 'Racing',
-    icon: Car,
-    bg: 'linear-gradient(160deg, #150a2e, #5b2bc9 55%, #2ad4ff)',
-  },
-  {
-    id: 'other',
-    title: 'Other game',
-    tag: 'Type your own',
-    icon: Pencil,
-    bg: 'linear-gradient(160deg, #2b261c, #6b5a35 55%, #f2b441)',
-  },
-];
+const BUNDLED_GAME_THUMBS = {
+  'ea-fc-26': fcPoster,
+  valorant: valorantPoster,
+};
 
 function hourLabel(hour) {
   const suffix = hour >= 12 ? 'PM' : 'AM';
@@ -102,7 +48,8 @@ function slotLabel(slot) {
 }
 
 function GameArt({ game, className = 'game-card-img' }) {
-  if (game.image) return <img className={className} src={game.image} alt="" loading="lazy" />;
+  const src = game.imageUrl || BUNDLED_GAME_THUMBS[game.id] || '';
+  if (src) return <img className={className} src={src} alt="" loading="lazy" />;
   const Icon = game.icon || Gamepad2;
   return (
     <span className="game-card-art" aria-hidden="true">
@@ -174,6 +121,9 @@ function PassBox({ verifiedGuest, passCode, setPassCode, passError, setPassError
               {verifying ? 'Checking…' : 'Check'}
             </button>
           </div>
+          <small className="gaming-pass-help">
+            Enter the pass token from your pass link (or paste the full /pass/… link), not the BBQ-001 pass ID.
+          </small>
         </form>
       )}
 
@@ -186,7 +136,7 @@ function PassBox({ verifiedGuest, passCode, setPassCode, passError, setPassError
   );
 }
 
-function GamesScreen({ gaming, loadingGaming, gamingError, onRefresh }) {
+function GamesScreen({ games, loadingGames, gaming, loadingGaming, gamingError, onRefresh }) {
   const navigate = useNavigate();
   const freeCount = gaming ? gaming.slots.filter((item) => item.available).length : null;
 
@@ -229,22 +179,26 @@ function GamesScreen({ gaming, loadingGaming, gamingError, onRefresh }) {
       </div>
 
       <div className="game-grid game-grid-lg" role="group" aria-label="Games">
-        {GAMES.map((game) => (
-          <button
-            key={game.id}
-            type="button"
-            className="game-card"
-            style={{ '--game-bg': game.bg }}
-            onClick={() => navigate(`/gaming/${game.id}`)}
-          >
-            <GameArt game={game} />
-            <span className="game-card-tag">{game.tag}</span>
-            <span className="game-card-title">{game.title}</span>
-            <span className="game-card-go" aria-hidden="true">
-              <ArrowRight size={16} />
-            </span>
-          </button>
-        ))}
+        {loadingGames && games.length === 0
+          ? Array.from({ length: 7 }).map((_, idx) => (
+              <div className="game-card game-card-skeleton" key={idx} aria-hidden="true" />
+            ))
+          : games.map((game) => (
+              <button
+                key={game.id}
+                type="button"
+                className="game-card"
+                style={{ '--game-bg': game.bg }}
+                onClick={() => navigate(`/gaming/${game.id}`)}
+              >
+                <GameArt game={game} />
+                <span className="game-card-tag">{game.tag}</span>
+                <span className="game-card-title">{game.title}</span>
+                <span className="game-card-go" aria-hidden="true">
+                  <ArrowRight size={16} />
+                </span>
+              </button>
+            ))}
       </div>
 
       {!gaming && loadingGaming ? (
@@ -422,32 +376,6 @@ function SummaryScreen({
         </div>
       </div>
 
-      {game.id === 'other' ? (
-        <section className="gaming-block">
-          <h2>
-            <span className="gaming-step">1</span>
-            Game name
-          </h2>
-          <div className="field gaming-other">
-            <label htmlFor="gaming-other-game">
-              Which game do you want to play? <span className="required">*</span>
-            </label>
-            <input
-              id="gaming-other-game"
-              type="text"
-              value={customGame}
-              onChange={(event) => {
-                setCustomGame(event.target.value);
-                if (formError) setFormError('');
-              }}
-              maxLength={60}
-              placeholder="Type the game you want to play"
-              autoComplete="off"
-            />
-          </div>
-        </section>
-      ) : null}
-
       <PassBox
         verifiedGuest={verifiedGuest}
         passCode={passCode}
@@ -461,7 +389,7 @@ function SummaryScreen({
 
       <section className="gaming-block gaming-summary" aria-labelledby="summary-title">
         <h2 id="summary-title">
-          <span className="gaming-step">{game.id === 'other' ? 3 : 2}</span>
+          <span className="gaming-step">2</span>
           Booking summary
         </h2>
         <dl className="gaming-summary-list">
@@ -626,6 +554,8 @@ export default function GamingPage() {
   const location = useLocation();
   const navigate = useNavigate();
 
+  const [games, setGames] = useState([]);
+  const [loadingGames, setLoadingGames] = useState(true);
   const [gaming, setGaming] = useState(null);
   const [loadingGaming, setLoadingGaming] = useState(true);
   const [gamingError, setGamingError] = useState('');
@@ -648,7 +578,7 @@ export default function GamingPage() {
   else if (parts.length >= 3) screen = 'summary';
   else if (parts[1]) screen = 'slots';
 
-  const game = GAMES.find((item) => item.id === parts[1]) || null;
+  const game = games.find((item) => item.id === parts[1]) || null;
   const slot = parts[2] || '';
   const knownScreen = parts.length <= 3 && (screen !== 'slots' && screen !== 'summary' ? true : Boolean(game));
   const confirmation = screen === 'confirmed' ? location.state || {} : {};
@@ -714,6 +644,13 @@ export default function GamingPage() {
 
   useEffect(() => {
     loadGaming();
+    setLoadingGames(true);
+    api('/api/games')
+      .then((data) => {
+        if (Array.isArray(data.games)) setGames(data.games);
+      })
+      .catch(() => {})
+      .finally(() => setLoadingGames(false));
     api('/api/event')
       .then((data) => setEvent(data.event))
       .catch(() => {
@@ -774,7 +711,7 @@ export default function GamingPage() {
       setPassError('Check your guest pass first. Then confirm your booking.');
       return;
     }
-    const gameTitle = game.id === 'other' ? customGame.trim() : game.title;
+    const gameTitle = game.title;
     if (!gameTitle) {
       setFormError('Type the name of the game.');
       return;
@@ -828,6 +765,8 @@ export default function GamingPage() {
   } else if (screen === 'games') {
     body = (
       <GamesScreen
+        games={games}
+        loadingGames={loadingGames}
         gaming={gaming}
         loadingGaming={loadingGaming}
         gamingError={gamingError}

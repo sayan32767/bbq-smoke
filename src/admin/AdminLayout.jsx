@@ -2,12 +2,16 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   ExternalLink,
+  Gamepad2,
   History,
+  Joystick,
   LayoutDashboard,
   LogOut,
   ScanLine,
   Settings,
+  ShoppingBasket,
   Users,
+  Wallet,
 } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import { useAuth } from '../auth.jsx';
@@ -18,6 +22,10 @@ import chickenImage from '../assets/bbq-chicken.webp';
 const NAV_ITEMS = [
   { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/admin/guests', label: 'Guests', icon: Users },
+  { to: '/admin/items', label: 'Items', icon: ShoppingBasket },
+  { to: '/admin/payments', label: 'Payments', icon: Wallet },
+  { to: '/admin/gaming', label: 'Gaming slots', icon: Gamepad2 },
+  { to: '/admin/games', label: 'Games', icon: Joystick },
   { to: '/admin/scanner', label: 'Scanner', icon: ScanLine, accent: true },
   { to: '/admin/activity', label: 'Activity', icon: History },
   { to: '/admin/settings', label: 'Event settings', icon: Settings },

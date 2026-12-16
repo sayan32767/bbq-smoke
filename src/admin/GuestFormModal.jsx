@@ -1,12 +1,30 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Save, ShieldCheck, ShieldOff, Trash2, UserPlus } from 'lucide-react';
+import { AlertTriangle, Plus, Save, ShieldCheck, ShieldOff, Trash2, UserPlus, X } from 'lucide-react';
 import Modal from '../components/Modal.jsx';
 import { api } from '../lib/api.js';
 
-const EMPTY = { name: '', email: '', phone: '', note: '', duty: '' };
+const EMPTY = { name: '', email: '', phone: '', note: '', duties: [] };
+
+function parseDuties(guest) {
+  if (!guest) return [];
+  if (Array.isArray(guest.duties) && guest.duties.length > 0) return guest.duties;
+  if (typeof guest.duty === 'string' && guest.duty.trim()) {
+    return guest.duty
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function formatDuty(raw) {
+  const s = String(raw || '').trim().slice(0, 40);
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+}
 
 export default function GuestFormModal({ open, onClose, guest, onSaved, onDeleteRequest }) {
   const [form, setForm] = useState(EMPTY);
+  const [dutyInput, setDutyInput] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
@@ -21,10 +39,11 @@ export default function GuestFormModal({ open, onClose, guest, onSaved, onDelete
             email: guest.email || '',
             phone: guest.phone || '',
             note: guest.note || '',
-            duty: guest.duty || '',
+            duties: parseDuties(guest),
           }
         : EMPTY
     );
+    setDutyInput('');
     setError('');
     setSaving(false);
     setStatusBusy(false);
@@ -37,12 +56,41 @@ export default function GuestFormModal({ open, onClose, guest, onSaved, onDelete
     };
   }
 
+  function addDuty(raw) {
+    const formatted = formatDuty(raw);
+    if (!formatted) return;
+    setForm((current) => {
+      if (current.duties.some((d) => d.toLowerCase() === formatted.toLowerCase())) return current;
+      return { ...current, duties: [...current.duties, formatted].slice(0, 12) };
+    });
+    setDutyInput('');
+  }
+
+  function removeDuty(dutyToRemove) {
+    setForm((current) => ({
+      ...current,
+      duties: current.duties.filter((d) => d !== dutyToRemove),
+    }));
+  }
+
+  function handleDutyKeyDown(event) {
+    if (event.key === 'Enter' || event.key === ',') {
+      event.preventDefault();
+      addDuty(dutyInput);
+    }
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     if (!form.name.trim()) {
       setError('Guest name is required.');
       return;
     }
+    const pending = formatDuty(dutyInput);
+    const finalDuties =
+      pending && !form.duties.some((d) => d.toLowerCase() === pending.toLowerCase())
+        ? [...form.duties, pending].slice(0, 12)
+        : form.duties;
     setSaving(true);
     setError('');
     try {
@@ -51,7 +99,7 @@ export default function GuestFormModal({ open, onClose, guest, onSaved, onDelete
         email: form.email.trim(),
         phone: form.phone.trim(),
         note: form.note.trim(),
-        duty: form.duty.trim(),
+        duties: finalDuties,
       };
       const data = isEdit
         ? await api(`/api/admin/guests/${encodeURIComponent(guest.id)}`, { method: 'PATCH', body: payload })
@@ -144,17 +192,41 @@ export default function GuestFormModal({ open, onClose, guest, onSaved, onDelete
         </div>
 
         <div className="field">
-          <label htmlFor="guest-duty">Duty on the day</label>
-          <input
-            id="guest-duty"
-            type="text"
-            value={form.duty}
-            onChange={update('duty')}
-            maxLength={80}
-            placeholder="e.g. Grill master, Marinades, Set up plates…"
-            autoComplete="off"
-          />
-          <small className="field-hint">What this person will handle at the party. Free text.</small>
+          <label htmlFor="guest-duty">Duties on the day</label>
+          <div className="duty-input-row">
+            <input
+              id="guest-duty"
+              type="text"
+              value={dutyInput}
+              onChange={(e) => setDutyInput(e.target.value)}
+              onKeyDown={handleDutyKeyDown}
+              maxLength={40}
+              placeholder="Type a duty and press Enter…"
+              autoComplete="off"
+            />
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => addDuty(dutyInput)}>
+              <Plus size={14} aria-hidden="true" />
+              Add
+            </button>
+          </div>
+          {form.duties.length > 0 ? (
+            <div className="duty-chips" style={{ marginTop: '8px' }}>
+              {form.duties.map((d) => (
+                <span className="duty-chip" key={d}>
+                  {d}
+                  <button
+                    type="button"
+                    className="duty-chip-remove"
+                    onClick={() => removeDuty(d)}
+                    aria-label={`Remove ${d}`}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : null}
+          <small className="field-hint">Press Enter after each duty to add multiple.</small>
         </div>
 
         <div className="field">

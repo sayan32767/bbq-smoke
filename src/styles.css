@@ -5594,3 +5594,506 @@ ul {
   }
 }
 
+
+/* ---------------------------- Items & Payments --------------------------- */
+
+.bbq-items-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.bbq-item-card {
+  background: #fff;
+  border: 1px solid rgba(30, 43, 36, 0.12);
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 4px 14px rgba(30, 43, 36, 0.05);
+}
+
+.bbq-item-art {
+  position: relative;
+  height: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bbq-item-emoji {
+  font-size: 2.75rem;
+  line-height: 1;
+}
+
+.bbq-item-rank {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(30, 43, 36, 0.85);
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.bbq-item-body {
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+
+.bbq-item-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #6b6454;
+}
+
+.bbq-item-body h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: #1e2b24;
+}
+
+.bbq-item-vote-row {
+  margin-top: auto;
+  padding-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bbq-item-votes {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.85rem;
+  color: #1e2b24;
+}
+
+.bbq-item-vote-btns {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.payments-layout {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.payments-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.payments-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 14px;
+  align-items: end;
+}
+
+.pay-item-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 8px;
+}
+
+.pay-item-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(30, 43, 36, 0.14);
+  background: #fff;
+  cursor: pointer;
+  text-align: left;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #1e2b24;
+}
+
+.pay-item-chip.is-selected {
+  border-color: #c85a17;
+  background: #fff6ef;
+}
+
+.pay-item-emoji {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  flex-shrink: 0;
+}
+
+.qty-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qty-value {
+  min-width: 24px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.split-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.split-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f9f7f2;
+}
+
+.split-row small {
+  display: block;
+  color: #6b6454;
+  font-size: 0.78rem;
+}
+
+.split-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.split-badge.is-plus {
+  background: #e4f4e8;
+  color: #1b6535;
+}
+
+.split-badge.is-minus {
+  background: #fde8e8;
+  color: #9b2226;
+}
+
+.pay-log-left,
+.pay-log-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 960px) {
+  .payments-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.bbq-add-card {
+  margin-bottom: 20px;
+}
+
+.bbq-add-form {
+  display: grid;
+  grid-template-columns: 1.3fr 0.8fr 0.7fr 1.6fr auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.bbq-photo-inputs {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.bbq-upload-btn {
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bbq-item-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.bbq-item-remove {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.92);
+  color: #9b2226;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.pay-item-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 8px;
+  display: block;
+}
+
+@media (max-width: 960px) {
+  .bbq-add-form {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ------------------------- Gaming Slots Gantt Chart ------------------------- */
+
+.gantt-summary {
+  display: flex;
+  align-items: center;
+  margin-bottom: 18px;
+  font-size: 0.92rem;
+  color: #1e2b24;
+}
+
+.gantt-summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gantt-scroll {
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.gantt-timeline {
+  min-width: 720px;
+}
+
+.gantt-axis {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin-bottom: 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #6b6454;
+}
+
+.gantt-tick {
+  padding-left: 6px;
+  border-left: 1px dashed rgba(30, 43, 36, 0.2);
+}
+
+.gantt-track {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+}
+
+.gantt-block {
+  border-radius: 14px;
+  padding: 12px 10px;
+  min-height: 104px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gantt-block.is-booked {
+  background: linear-gradient(155deg, #1e2b24, #2f463a);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(30, 43, 36, 0.18);
+}
+
+.gantt-block.is-free {
+  background: #f6f3eb;
+  border: 1.5px dashed rgba(30, 43, 36, 0.2);
+  color: #6b6454;
+}
+
+.gantt-time {
+  font-size: 0.72rem;
+  font-weight: 700;
+  opacity: 0.78;
+}
+
+.gantt-guest {
+  font-size: 0.92rem;
+  line-height: 1.25;
+  margin-top: 4px;
+}
+
+.gantt-game {
+  font-size: 0.76rem;
+  color: #ffd1a6;
+  font-weight: 600;
+}
+
+.gantt-empty {
+  margin-top: auto;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.gantt-revoke-panel {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(30, 43, 36, 0.12);
+}
+
+.gantt-revoke-panel h3 {
+  margin: 0 0 12px;
+  font-size: 0.95rem;
+}
+
+.admin-select {
+  width: 100%;
+  padding: 11px 38px 11px 14px;
+  border: 1.5px solid rgba(30, 43, 36, 0.18);
+  border-radius: 12px;
+  background-color: #fff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%231e2b24' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  appearance: none;
+  font: inherit;
+  font-weight: 600;
+  color: #1e2b24;
+  cursor: pointer;
+}
+
+.admin-select:focus {
+  outline: none;
+  border-color: #c85a17;
+  box-shadow: 0 0 0 3px rgba(200, 90, 23, 0.14);
+}
+
+.gaming-pass-help {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.8rem;
+  color: #6b6454;
+}
+
+.pay-guest-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pay-guest-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 6px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(30, 43, 36, 0.14);
+  background: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #1e2b24;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.pay-guest-chip.is-selected {
+  border-color: #c85a17;
+  background: #fff6ef;
+}
+
+.pay-guest-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: #1e2b24;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pay-guest-chip.is-selected .pay-guest-avatar {
+  background: #c85a17;
+}
+
+.game-card-skeleton {
+  min-height: 220px;
+  background: linear-gradient(90deg, #efeae0 25%, #f7f4ed 50%, #efeae0 75%);
+  background-size: 200% 100%;
+  animation: gameShimmer 1.2s infinite linear;
+  pointer-events: none;
+}
+
+@keyframes gameShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.duty-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.duty-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.duty-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f4efe4;
+  border: 1px solid rgba(30, 43, 36, 0.14);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #1e2b24;
+}
+
+.duty-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: #6b6454;
+  cursor: pointer;
+}
+
+.duty-chip-remove:hover {
+  color: #9b2226;
+}

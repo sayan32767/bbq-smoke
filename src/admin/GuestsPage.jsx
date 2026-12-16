@@ -46,6 +46,17 @@ function StatusBadge({ guest }) {
       </span>
     );
   }
+  if (guest.checkedOutAt) {
+    return (
+      <div className="status-stack">
+        <span className="badge badge-gold">
+          <span className="badge-dot" /> Checked out
+        </span>
+        {guest.checkedInAt ? <small>In: {formatDateTime(guest.checkedInAt)}</small> : null}
+        <small>Out: {formatDateTime(guest.checkedOutAt)}</small>
+      </div>
+    );
+  }
   if (guest.checkedInAt) {
     return (
       <div className="status-stack">
@@ -154,6 +165,33 @@ export default function GuestsPage() {
     } catch (err) {
       notify(err.message || 'Could not check in this guest.', 'error');
       if (err.status === 409 || err.status === 404) load(true);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleCheckOut(guest) {
+    setBusyId(guest.id);
+    try {
+      const data = await api(`/api/admin/guests/${encodeURIComponent(guest.id)}/checkout`, { method: 'POST' });
+      updateGuestInList(data.guest, data.stats);
+      notify(`${guest.name} is checked out.`, 'info');
+    } catch (err) {
+      notify(err.message || 'Could not check out this guest.', 'error');
+      if (err.status === 409 || err.status === 404) load(true);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleUndoCheckIn(guest) {
+    setBusyId(guest.id);
+    try {
+      const data = await api(`/api/admin/guests/${encodeURIComponent(guest.id)}/undo-checkin`, { method: 'POST' });
+      updateGuestInList(data.guest, data.stats);
+      notify(`${guest.name} was reset to waiting.`, 'info');
+    } catch (err) {
+      notify(err.message || 'Could not reset check-in.', 'error');
     } finally {
       setBusyId(null);
     }
@@ -396,8 +434,26 @@ export default function GuestsPage() {
                         </div>
                       </td>
                       <td data-label="Duty">
-                        {guest.duty ? (
-                          <span className="guest-duty">{guest.duty}</span>
+                        {Array.isArray(guest.duties) && guest.duties.length > 0 ? (
+                          <div className="duty-chips">
+                            {guest.duties.map((d) => (
+                              <span className="duty-chip" key={d}>
+                                {d}
+                              </span>
+                            ))}
+                          </div>
+                        ) : guest.duty ? (
+                          <div className="duty-chips">
+                            {guest.duty
+                              .split(',')
+                              .map((s) => s.trim())
+                              .filter(Boolean)
+                              .map((d) => (
+                                <span className="duty-chip" key={d}>
+                                  {d}
+                                </span>
+                              ))}
+                          </div>
                         ) : (
                           <span className="muted">Not assigned</span>
                         )}
@@ -422,6 +478,27 @@ export default function GuestsPage() {
                             >
                               <UserCheck size={16} aria-hidden="true" />
                               {busyId === guest.id ? 'Checking…' : 'Check in'}
+                            </button>
+                          ) : null}
+                          {guest.status === 'checked_in' ? (
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              onClick={() => handleCheckOut(guest)}
+                              disabled={busyId === guest.id}
+                            >
+                              {busyId === guest.id ? 'Checking…' : 'Check out'}
+                            </button>
+                          ) : null}
+                          {guest.status === 'checked_in' || guest.status === 'checked_out' ? (
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              onClick={() => handleUndoCheckIn(guest)}
+                              disabled={busyId === guest.id}
+                              title="Reset check-in and check-out back to waiting"
+                            >
+                              Undo check-in
                             </button>
                           ) : null}
                           <button
