@@ -1019,6 +1019,20 @@ export function deletePayment(id) {
   return removed;
 }
 
+export function updatePayment(id, { guestId, guestName, itemId, itemName, quantity, amount, note }) {
+  if (!Array.isArray(db.payments)) return null;
+  const payment = db.payments.find((p) => p.id === id);
+  if (!payment) return null;
+  payment.guestId = guestId;
+  payment.guestName = guestName;
+  payment.itemId = itemId;
+  payment.itemName = itemName;
+  payment.quantity = Math.max(1, Math.floor(Number(quantity) || 1));
+  payment.amount = Math.max(0, Number(amount) || 0);
+  payment.note = note || '';
+  return payment;
+}
+
 export function getPaymentRequests() {
   return [...(db.paymentRequests || [])].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 }

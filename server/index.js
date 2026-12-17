@@ -41,6 +41,7 @@ import {
   deleteItem,
   getPayments,
   createPayment,
+  updatePayment,
   deletePayment,
   getPaymentRequests,
   createPaymentRequest,
@@ -1161,9 +1162,56 @@ app.post('/api/admin/payments', asyncHandler(async (req, res) => {
   return res.status(201).json({ payment, payments: getPayments() });
 }));
 
+app.patch('/api/admin/payments/:id', asyncHandler(async (req, res) => {
+  const guestId = cleanString(req.body?.guestId, 40);
+  const itemId = cleanString(req.body?.itemId, 60);
+  const quantity = Math.floor(Number(req.body?.quantity) || 0);
+  const amount = Number(req.body?.amount);
+  const note = cleanString(req.body?.note, 160);
+
+  const guest = findGuestById(guestId);
+  if (!guest) return res.status(400).json({ error: 'Choose a valid guest from the list.' });
+  const item = getItems().find((entry) => entry.id === itemId);
+  if (!item) return res.status(400).json({ error: 'Choose an item from the list.' });
+  if (quantity < 1 || quantity > 999) return res.status(400).json({ error: 'Quantity must be at least 1.' });
+  if (!Number.isFinite(amount) || amount < 0) return res.status(400).json({ error: 'Enter a valid amount.' });
+
+  const payment = updatePayment(req.params.id, {
+    guestId: guest.id,
+    guestName: guest.name,
+    itemId: item.id,
+    itemName: item.name,
+    quantity,
+    amount: Math.round(amount * 100) / 100,
+    note,
+  });
+  if (!payment) return res.status(404).json({ error: 'Payment not found.' });
+  logActivity({
+    kind: 'payment',
+    outcome: 'info',
+    guestId: guest.id,
+    guestName: guest.name,
+    message: `Updated ${guest.name}'s purchase: ${quantity}x ${item.name} (₹${payment.amount}).`,
+  });
+  await commit();
+  return res.json({ payment, payments: getPayments() });
+}));
+
 app.delete('/api/admin/payments/:id', asyncHandler(async (req, res) => {
   const removed = deletePayment(req.params.id);
   if (!removed) return res.status(404).json({ error: 'Payment not found.' });
+  const dbState = getDb();
+  if (Array.isArray(dbState.paymentRequests)) {
+    const reqIdx = dbState.paymentRequests.findIndex(
+      (r) =>
+        r.status === 'approved' &&
+        r.guestId === removed.guestId &&
+        r.itemId === removed.itemId &&
+        r.quantity === removed.quantity &&
+        r.amount === removed.amount
+    );
+    if (reqIdx !== -1) dbState.paymentRequests.splice(reqIdx, 1);
+  }
   logActivity({
     kind: 'payment',
     outcome: 'info',

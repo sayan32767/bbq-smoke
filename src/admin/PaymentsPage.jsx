@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Minus, Plus, Trash2, Users, Wallet, X } from 'lucide-react';
+import { Check, Copy, Minus, Pencil, Plus, Trash2, Users, Wallet, X } from 'lucide-react';
 import { api, copyText, formatDateTime } from '../lib/api.js';
 import { useToast } from '../components/Toast.jsx';
 import { itemVisual } from './bbqItems.js';
@@ -16,6 +16,7 @@ export default function PaymentsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const [editingId, setEditingId] = useState('');
   const [guestId, setGuestId] = useState('');
   const [itemId, setItemId] = useState('');
   const [quantity, setQuantity] = useState(1);
@@ -72,6 +73,23 @@ export default function PaymentsPage() {
     return { totalSpent, guestCount, perGuestShare, breakdown };
   }, [payments, guests]);
 
+  function startEdit(p) {
+    setEditingId(p.id);
+    setGuestId(p.guestId);
+    setItemId(p.itemId);
+    setQuantity(p.quantity);
+    setAmount(String(p.amount));
+    setNote(p.note || '');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function cancelEdit() {
+    setEditingId('');
+    setQuantity(1);
+    setAmount('');
+    setNote('');
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     if (!guestId) {
@@ -90,17 +108,15 @@ export default function PaymentsPage() {
 
     setSubmitting(true);
     try {
-      const data = await api('/api/admin/payments', {
-        method: 'POST',
-        body: { guestId, itemId, quantity, amount: numAmount, note },
-      });
+      const payload = { guestId, itemId, quantity, amount: numAmount, note };
+      const data = editingId
+        ? await api(`/api/admin/payments/${encodeURIComponent(editingId)}`, { method: 'PATCH', body: payload })
+        : await api('/api/admin/payments', { method: 'POST', body: payload });
       setPayments(data.payments || []);
-      setQuantity(1);
-      setAmount('');
-      setNote('');
-      notify('Purchase logged.', 'success');
+      notify(editingId ? 'Purchase updated.' : 'Purchase logged.', 'success');
+      cancelEdit();
     } catch (err) {
-      notify(err.message || 'Could not log purchase.', 'error');
+      notify(err.message || 'Could not save purchase.', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -247,7 +263,7 @@ export default function PaymentsPage() {
 
           <div className="payments-layout">
             <section className="admin-card payments-form-card">
-              <h2>Log a purchase</h2>
+              <h2>{editingId ? 'Edit purchase' : 'Log a purchase'}</h2>
               <form onSubmit={handleSubmit} className="payments-form">
                 <div className="field">
                   <label>Who bought it?</label>
@@ -359,9 +375,16 @@ export default function PaymentsPage() {
                   />
                 </div>
 
-                <button type="submit" className="btn btn-primary" disabled={submitting || guests.length === 0}>
-                  {submitting ? 'Saving…' : 'Add purchase'}
-                </button>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button type="submit" className="btn btn-primary" disabled={submitting || guests.length === 0}>
+                    {submitting ? 'Saving…' : editingId ? 'Save changes' : 'Add purchase'}
+                  </button>
+                  {editingId ? (
+                    <button type="button" className="btn btn-outline" onClick={cancelEdit}>
+                      Cancel
+                    </button>
+                  ) : null}
+                </div>
               </form>
             </section>
 
@@ -428,6 +451,14 @@ export default function PaymentsPage() {
                       </div>
                       <div className="pay-log-right">
                         <strong>{formatMoney(p.amount)}</strong>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          onClick={() => startEdit(p)}
+                          aria-label={`Edit ${p.itemName} purchase`}
+                        >
+                          <Pencil size={14} aria-hidden="true" />
+                        </button>
                         <button
                           type="button"
                           className="btn btn-outline btn-sm"
