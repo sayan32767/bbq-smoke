@@ -240,13 +240,12 @@ export default function HomePage() {
         <div className="container nav-inner">
           <Logo />
           <nav className="nav-links" aria-label="Main navigation">
-            <a href="#details">The details</a>
-            <a href="#menu">The pictures</a>
-            <a href="#entry">The gate</a>
             <Link to="/room">3D room</Link>
             <Link to="/terrace">3D terrace</Link>
             <Link to="/gaming">Gaming slots</Link>
             <Link to="/order">Order</Link>
+            <Link to="/songs">Songs</Link>
+            <Link to="/feedback">Feedback</Link>
           </nav>
           <a className="btn btn-dark btn-sm" href="#find-pass" onClick={handleMyPassClick} aria-busy={checkingPass}>
             {checkingPass ? (
@@ -721,6 +720,8 @@ export default function HomePage() {
             <Link to="/terrace">3D terrace</Link>
             <Link to="/gaming">Gaming slots</Link>
             <Link to="/order">Order</Link>
+            <Link to="/songs">Songs</Link>
+            <Link to="/feedback">Feedback</Link>
             <Link to="/admin">Staff login</Link>
           </div>
         </div>

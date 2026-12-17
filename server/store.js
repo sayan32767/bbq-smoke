@@ -36,6 +36,25 @@ export const DEFAULT_SETTINGS = {
 // Gaming PC slots: one hour each, from 10:00 to 17:00.
 export const GAMING_SLOTS = ['10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00'];
 
+// Event feedback: fixed categories and fixed rating choices.
+export const FEEDBACK_CATEGORIES = [
+  { key: 'overall', label: 'Overall experience' },
+  { key: 'food', label: 'Food' },
+  { key: 'service', label: 'Service' },
+  { key: 'gaming', label: 'Gaming' },
+  { key: 'songs', label: 'Songs' },
+  { key: 'drinks', label: 'Drinks' },
+  { key: 'venue', label: 'Venue' },
+];
+
+export const FEEDBACK_RATINGS = [
+  { key: 'very_positive', label: 'Very positive' },
+  { key: 'positive', label: 'Positive' },
+  { key: 'neutral', label: 'Neutral' },
+  { key: 'negative', label: 'Negative' },
+  { key: 'very_negative', label: 'Very negative' },
+];
+
 export const DEFAULT_GAMES = [
   { id: 'ea-fc-26', title: 'EA FC 26', tag: 'Football', imageUrl: '', bg: 'linear-gradient(160deg, #0b3d24, #0f7a45)', updatedAt: null },
   { id: 'valorant', title: 'Valorant', tag: 'Tactical shooter', imageUrl: '', bg: 'linear-gradient(160deg, #2a0d1c, #b3263a)', updatedAt: null },
@@ -74,6 +93,8 @@ function emptyDb() {
     items: DEFAULT_BBQ_ITEMS.map((item) => ({ ...item })),
     payments: [],
     paymentRequests: [],
+    songs: [],
+    feedback: [],
     counters: { nextGuest: 1 },
     admin: { passcodeHash: '', sessionVersion: 0, mailPasscodeHash: '', mailVersion: 0 },
   };
@@ -206,6 +227,40 @@ function normalizePaymentRequest(raw) {
   };
 }
 
+function normalizeSong(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string') return null;
+  return {
+    id: raw.id,
+    key: typeof raw.key === 'string' ? raw.key : raw.id,
+    title: typeof raw.title === 'string' ? raw.title : 'Untitled',
+    artist: typeof raw.artist === 'string' ? raw.artist : '',
+    thumbnailUrl: typeof raw.thumbnailUrl === 'string' ? raw.thumbnailUrl : '',
+    youtubeUrl: typeof raw.youtubeUrl === 'string' ? raw.youtubeUrl : '',
+    spotifyUrl: typeof raw.spotifyUrl === 'string' ? raw.spotifyUrl : '',
+    requestedBy: Array.isArray(raw.requestedBy) ? raw.requestedBy.filter((n) => typeof n === 'string' && n) : [],
+    requests: Number.isFinite(Number(raw.requests)) ? Math.max(1, Math.floor(Number(raw.requests))) : 1,
+    createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date(0).toISOString(),
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : null,
+  };
+}
+
+function normalizeFeedback(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string') return null;
+  const ratings = {};
+  for (const category of FEEDBACK_CATEGORIES) {
+    const value = raw.ratings?.[category.key];
+    if (!FEEDBACK_RATINGS.some((r) => r.key === value)) return null;
+    ratings[category.key] = value;
+  }
+  return {
+    id: raw.id,
+    guestId: typeof raw.guestId === 'string' ? raw.guestId : '',
+    guestName: typeof raw.guestName === 'string' ? raw.guestName : '',
+    ratings,
+    createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date(0).toISOString(),
+  };
+}
+
 function normalizeDb(raw) {
   const fresh = emptyDb();
   if (!raw || typeof raw !== 'object') return fresh;
@@ -225,6 +280,8 @@ function normalizeDb(raw) {
     paymentRequests: Array.isArray(raw.paymentRequests)
       ? raw.paymentRequests.map(normalizePaymentRequest).filter(Boolean)
       : [],
+    songs: Array.isArray(raw.songs) ? raw.songs.map(normalizeSong).filter(Boolean) : [],
+    feedback: Array.isArray(raw.feedback) ? raw.feedback.map(normalizeFeedback).filter(Boolean) : [],
     counters: {
       nextGuest: Number.isFinite(Number(raw.counters?.nextGuest)) && Number(raw.counters.nextGuest) >= 1
         ? Math.floor(Number(raw.counters.nextGuest))
@@ -497,13 +554,17 @@ function mergeExternal(freshRaw, ours, baseRaw) {
     guests.push(freshGuest);
   }
 
-  const actIds = new Set((ours.activity || []).map((a) => a.id));
-  const activity = [...(ours.activity || [])];
-  for (const a of fresh.activity) {
-    if (!actIds.has(a.id)) {
-      activity.push(a);
-    }
+  // Activity: union by id, newest first. An entry that was in the base and
+  // is gone from either copy was cleared on purpose, so keep it removed.
+  const actBaseIds = new Set((base.activity || []).map((a) => a.id));
+  const actFreshIds = new Set((fresh.activity || []).map((a) => a.id));
+  const actOursIds = new Set((ours.activity || []).map((a) => a.id));
+  const activityMap = new Map();
+  for (const a of [...(ours.activity || []), ...(fresh.activity || [])]) {
+    if (actBaseIds.has(a.id) && (!actOursIds.has(a.id) || !actFreshIds.has(a.id))) continue;
+    if (!activityMap.has(a.id)) activityMap.set(a.id, a);
   }
+  const activity = [...activityMap.values()];
   activity.sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
   if (activity.length > 1500) activity.length = 1500;
 
@@ -517,6 +578,8 @@ function mergeExternal(freshRaw, ours, baseRaw) {
     items: mergeItems(base, fresh, ours),
     payments: mergePayments(base, fresh, ours),
     paymentRequests: mergePaymentRequests(base, fresh, ours),
+    songs: mergeSongs(base, fresh, ours),
+    feedback: mergeFeedback(base, fresh, ours),
     counters: {
       nextGuest: Math.max(ours.counters?.nextGuest || 1, fresh.counters?.nextGuest || 1),
     },
@@ -597,6 +660,46 @@ function mergePayments(base, fresh, ours) {
     seen.add(p.id);
     if (baseIds.has(p.id) && !oursById.has(p.id)) continue;
     out.push(p);
+  }
+  out.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  return out;
+}
+
+function mergeSongs(base, fresh, ours) {
+  const baseById = new Map((base?.songs || []).map((s) => [s.id, s]));
+  const freshById = new Map((fresh?.songs || []).map((s) => [s.id, s]));
+  const oursById = new Map((ours?.songs || []).map((s) => [s.id, s]));
+  const allIds = new Set([...freshById.keys(), ...oursById.keys()]);
+  const out = [];
+  for (const id of allIds) {
+    const b = baseById.get(id);
+    const f = freshById.get(id);
+    const o = oursById.get(id);
+    if (!o) {
+      if (!b && f) out.push(f);
+      continue;
+    }
+    if (!f) {
+      if (!b) out.push(o);
+      continue;
+    }
+    const oChanged = !b || o.requests !== b.requests || o.updatedAt !== b.updatedAt;
+    const fChanged = !b || f.requests !== b.requests || f.updatedAt !== b.updatedAt;
+    if (oChanged && !fChanged) out.push(o);
+    else if (fChanged && !oChanged) out.push(f);
+    else out.push(String(o.updatedAt || '') >= String(f.updatedAt || '') ? o : f);
+  }
+  return out;
+}
+
+// Feedback records never change. Keep the union by id, newest first.
+function mergeFeedback(base, fresh, ours) {
+  const out = [];
+  const seen = new Set();
+  for (const entry of [...(ours?.feedback || []), ...(fresh?.feedback || [])]) {
+    if (seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    out.push(entry);
   }
   out.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   return out;
@@ -784,6 +887,8 @@ export function clearDatabase() {
   db.items = DEFAULT_BBQ_ITEMS.map((item) => ({ ...item }));
   db.payments = [];
   db.paymentRequests = [];
+  db.songs = [];
+  db.feedback = [];
   db.counters = { nextGuest: 1 };
   schedulePersist();
   return { guests: removedGuests, activity: removedActivity };
@@ -1064,6 +1169,122 @@ export function reviewPaymentRequest(id, status) {
   return req;
 }
 
+export function getSongs() {
+  return [...(db.songs || [])].sort(
+    (a, b) => b.requests - a.requests || String(b.createdAt).localeCompare(String(a.createdAt))
+  );
+}
+
+export function findSongByUrl(url) {
+  if (!url) return null;
+  return (db.songs || []).find((s) => s.youtubeUrl === url || s.spotifyUrl === url) || null;
+}
+
+export function requestSong({ key, title, artist = '', thumbnailUrl = '', youtubeUrl = '', spotifyUrl = '', guestName = '' }) {
+  if (!Array.isArray(db.songs)) db.songs = [];
+  const existing = db.songs.find(
+    (s) =>
+      (key && s.key === key) ||
+      (youtubeUrl && s.youtubeUrl === youtubeUrl) ||
+      (spotifyUrl && s.spotifyUrl === spotifyUrl)
+  );
+  const now = new Date().toISOString();
+  if (existing) {
+    if (!Array.isArray(existing.requestedBy)) existing.requestedBy = [];
+    if (guestName && existing.requestedBy.includes(guestName)) {
+      return { ...existing, alreadyRequested: true };
+    }
+    existing.requests += 1;
+    existing.updatedAt = now;
+    if (guestName) existing.requestedBy.push(guestName);
+    if (!existing.youtubeUrl && youtubeUrl) existing.youtubeUrl = youtubeUrl;
+    if (!existing.spotifyUrl && spotifyUrl) existing.spotifyUrl = spotifyUrl;
+    return existing;
+  }
+  const song = {
+    id: crypto.randomUUID(),
+    key: key || title.toLowerCase(),
+    title,
+    artist,
+    thumbnailUrl,
+    youtubeUrl,
+    spotifyUrl,
+    requestedBy: guestName ? [guestName] : [],
+    requests: 1,
+    createdAt: now,
+    updatedAt: now,
+  };
+  db.songs.unshift(song);
+  return song;
+}
+
+export function bumpSongRequest(id, delta, guestName = '') {
+  if (!Array.isArray(db.songs)) return null;
+  const idx = db.songs.findIndex((s) => s.id === id);
+  if (idx === -1) return null;
+  const song = db.songs[idx];
+  if (!Array.isArray(song.requestedBy)) song.requestedBy = [];
+  if (delta < 0) {
+    // Only a guest in requestedBy can remove their own request.
+    if (guestName && !song.requestedBy.includes(guestName)) {
+      return { error: 'not-requested' };
+    }
+    if (song.requests <= 1) {
+      db.songs.splice(idx, 1);
+      return { ...song, requests: 0, deleted: true };
+    }
+    song.requests -= 1;
+    if (guestName) {
+      song.requestedBy = song.requestedBy.filter((n) => n !== guestName);
+    }
+  } else {
+    if (guestName && song.requestedBy.includes(guestName)) {
+      return song;
+    }
+    song.requests += 1;
+    if (guestName) {
+      song.requestedBy.push(guestName);
+    }
+  }
+  song.updatedAt = new Date().toISOString();
+  return song;
+}
+
+export function getFeedback() {
+  return [...(db.feedback || [])].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+}
+
+// ratings: { overall, food, service, gaming, songs, drinks, venue }
+// Every category must have a valid rating choice.
+export function addFeedback({ guestId = '', guestName = '', ratings } = {}) {
+  const clean = {};
+  for (const category of FEEDBACK_CATEGORIES) {
+    const value = ratings?.[category.key];
+    if (!FEEDBACK_RATINGS.some((r) => r.key === value)) {
+      return { error: `Choose a rating for ${category.label.toLowerCase()}.` };
+    }
+    clean[category.key] = value;
+  }
+  const entry = {
+    id: crypto.randomUUID(),
+    guestId: String(guestId || ''),
+    guestName: String(guestName || ''),
+    ratings: clean,
+    createdAt: new Date().toISOString(),
+  };
+  if (!Array.isArray(db.feedback)) db.feedback = [];
+  db.feedback.unshift(entry);
+  return { entry };
+}
+
+export function deleteSong(id) {
+  if (!Array.isArray(db.songs)) return null;
+  const idx = db.songs.findIndex((s) => s.id === id);
+  if (idx === -1) return null;
+  const [removed] = db.songs.splice(idx, 1);
+  return removed;
+}
+
 export function findGuestById(id) {
   return db.guests.find((guest) => guest.id === id);
 }
@@ -1076,6 +1297,13 @@ export function deleteGuest(id) {
   const index = db.guests.findIndex((guest) => guest.id === id);
   if (index === -1) return false;
   db.guests.splice(index, 1);
+  return true;
+}
+
+export function deleteActivityEntry(id) {
+  const index = db.activity.findIndex((entry) => entry.id === id);
+  if (index === -1) return false;
+  db.activity.splice(index, 1);
   return true;
 }
 

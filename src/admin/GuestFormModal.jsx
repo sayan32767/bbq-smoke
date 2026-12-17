@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Plus, Save, ShieldCheck, ShieldOff, Trash2, UserPlus, X } from 'lucide-react';
 import Modal from '../components/Modal.jsx';
 import { api } from '../lib/api.js';
@@ -28,7 +28,10 @@ export default function GuestFormModal({ open, onClose, guest, onSaved, onDelete
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
+  const [unlocked, setUnlocked] = useState(false);
+  const tapsRef = useRef({ count: 0, last: 0 });
   const isEdit = Boolean(guest);
+  const locked = isEdit && !unlocked;
 
   useEffect(() => {
     if (!open) return;
@@ -47,7 +50,22 @@ export default function GuestFormModal({ open, onClose, guest, onSaved, onDelete
     setError('');
     setSaving(false);
     setStatusBusy(false);
+    setUnlocked(false);
+    tapsRef.current = { count: 0, last: 0 };
   }, [open, guest]);
+
+  // Triple tap on the "Edit guest" title locks or unlocks name, email, phone and delete.
+  function handleTitleTap() {
+    if (!isEdit) return;
+    const now = Date.now();
+    const taps = tapsRef.current;
+    const count = now - taps.last < 800 ? taps.count + 1 : 1;
+    tapsRef.current = { count, last: now };
+    if (count >= 3) {
+      setUnlocked((value) => !value);
+      tapsRef.current = { count: 0, last: 0 };
+    }
+  }
 
   function update(field) {
     return (event) => {
@@ -142,54 +160,66 @@ export default function GuestFormModal({ open, onClose, guest, onSaved, onDelete
       open={open}
       onClose={onClose}
       eyebrow={isEdit ? guest?.id : 'New guest'}
-      title={isEdit ? 'Edit guest' : 'Add a guest'}
+      title={
+        isEdit ? (
+          <span className="guest-title-tap" onClick={handleTitleTap}>
+            Edit guest
+          </span>
+        ) : (
+          'Add a guest'
+        )
+      }
       size="md"
     >
       <form className="modal-form" onSubmit={handleSubmit} noValidate>
-        <div className="field">
-          <label htmlFor="guest-name">
-            Full name <span className="required">*</span>
-          </label>
-          <input
-            id="guest-name"
-            type="text"
-            value={form.name}
-            onChange={update('name')}
-            maxLength={80}
-            placeholder="e.g. Maya Fernandes"
-            autoFocus
-            autoComplete="off"
-            required
-          />
-          <small className="field-hint">This name goes on the pass and inside the QR code.</small>
-        </div>
+        {!locked ? (
+          <>
+            <div className="field">
+              <label htmlFor="guest-name">
+                Full name <span className="required">*</span>
+              </label>
+              <input
+                id="guest-name"
+                type="text"
+                value={form.name}
+                onChange={update('name')}
+                maxLength={80}
+                placeholder="e.g. Maya Fernandes"
+                autoFocus={!isEdit}
+                autoComplete="off"
+                required
+              />
+              <small className="field-hint">This name goes on the pass and inside the QR code.</small>
+            </div>
 
-        <div className="field-grid">
-          <div className="field">
-            <label htmlFor="guest-email">Email</label>
-            <input
-              id="guest-email"
-              type="email"
-              value={form.email}
-              onChange={update('email')}
-              maxLength={160}
-              placeholder="Optional"
-              autoComplete="off"
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="guest-phone">Phone</label>
-            <input
-              id="guest-phone"
-              type="tel"
-              value={form.phone}
-              onChange={update('phone')}
-              maxLength={40}
-              placeholder="Optional"
-              autoComplete="off"
-            />
-          </div>
-        </div>
+            <div className="field-grid">
+              <div className="field">
+                <label htmlFor="guest-email">Email</label>
+                <input
+                  id="guest-email"
+                  type="email"
+                  value={form.email}
+                  onChange={update('email')}
+                  maxLength={160}
+                  placeholder="Optional"
+                  autoComplete="off"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="guest-phone">Phone</label>
+                <input
+                  id="guest-phone"
+                  type="tel"
+                  value={form.phone}
+                  onChange={update('phone')}
+                  maxLength={40}
+                  placeholder="Optional"
+                  autoComplete="off"
+                />
+              </div>
+            </div>
+          </>
+        ) : null}
 
         <div className="field">
           <label htmlFor="guest-duty">Duties on the day</label>
@@ -276,7 +306,7 @@ export default function GuestFormModal({ open, onClose, guest, onSaved, onDelete
         ) : null}
 
         <div className="modal-form-actions">
-          {isEdit && guest ? (
+          {isEdit && guest && unlocked ? (
             <button
               type="button"
               className="btn btn-danger-ghost btn-sm"
@@ -286,12 +316,12 @@ export default function GuestFormModal({ open, onClose, guest, onSaved, onDelete
               <Trash2 size={16} aria-hidden="true" />
               Delete guest
             </button>
-          ) : (
+          ) : !isEdit ? (
             <span className="modal-form-note">
               <UserPlus size={15} aria-hidden="true" />
               A unique QR pass appears automatically. No extra steps.
             </span>
-          )}
+          ) : null}
           <div className="modal-form-buttons">
             <button type="button" className="btn btn-outline" onClick={onClose} disabled={saving}>
               Cancel

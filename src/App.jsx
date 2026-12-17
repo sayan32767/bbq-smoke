@@ -14,12 +14,16 @@ import GamingSlotsPage from './admin/GamingSlotsPage.jsx';
 import GamesPage from './admin/GamesPage.jsx';
 import ActivityPage from './admin/ActivityPage.jsx';
 import SettingsPage from './admin/SettingsPage.jsx';
+import AdminFeedbackPage from './admin/FeedbackPage.jsx';
 
 const ScannerPage = lazy(() => import('./admin/ScannerPage.jsx'));
 const RoomPage = lazy(() => import('./pages/RoomPage.jsx'));
 const TerracePage = lazy(() => import('./pages/TerracePage.jsx'));
 const GamingPage = lazy(() => import('./pages/GamingPage.jsx'));
 const OrderPage = lazy(() => import('./pages/OrderPage.jsx'));
+const SongsPage = lazy(() => import('./pages/SongsPage.jsx'));
+const FeedbackPage = lazy(() => import('./pages/FeedbackPage.jsx'));
+import AdminSongsPage from './admin/SongsPage.jsx';
 
 function RoomPageLoader() {
   return (
@@ -121,6 +125,22 @@ export default function App() {
           </Suspense>
         }
       />
+      <Route
+        path="/songs"
+        element={
+          <Suspense fallback={<GamingPageLoader />}>
+            <SongsPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/feedback"
+        element={
+          <Suspense fallback={<GamingPageLoader />}>
+            <FeedbackPage />
+          </Suspense>
+        }
+      />
       <Route path="/admin/login" element={<LoginPage />} />
       <Route path="/admin" element={<ProtectedAdmin />}>
         <Route element={<AdminLayout />}>
@@ -130,6 +150,8 @@ export default function App() {
           <Route path="payments" element={<PaymentsPage />} />
           <Route path="gaming" element={<GamingSlotsPage />} />
           <Route path="games" element={<GamesPage />} />
+          <Route path="songs" element={<AdminSongsPage />} />
+          <Route path="feedback" element={<AdminFeedbackPage />} />
           <Route
             path="scanner"
             element={

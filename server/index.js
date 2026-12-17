@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { resolveSongMetadata } from './songMeta.js';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +15,7 @@ import {
   findGuestById,
   findGuestByToken,
   deleteGuest,
+  deleteActivityEntry,
   logActivity,
   getStats,
   commit,
@@ -46,6 +48,15 @@ import {
   getPaymentRequests,
   createPaymentRequest,
   reviewPaymentRequest,
+  getSongs,
+  findSongByUrl,
+  requestSong,
+  bumpSongRequest,
+  deleteSong,
+  addFeedback,
+  getFeedback,
+  FEEDBACK_CATEGORIES,
+  FEEDBACK_RATINGS,
 } from './store.js';
 import {
   checkPasscode,
@@ -285,6 +296,25 @@ function guestFromPass(value) {
   return { guest };
 }
 
+// Feedback is open only to guests who checked out. A revoked pass, or a guest
+// who did not check out yet, cannot open the form.
+function feedbackGuest(value) {
+  const code = passCodeFrom(value);
+  if (!code) return { error: 'Enter your guest pass code.', status: 400, code: 'code-required' };
+  const guest = findGuestByToken(code);
+  if (!guest) return { error: 'We could not find a pass with this code. Check the code on your pass.', status: 404, code: 'not-found' };
+  if (guest.revokedAt) return { error: 'This pass was cancelled. Ask the host to restore it.', status: 403, code: 'revoked' };
+  if (!guest.checkedOutAt) return { error: 'Feedback opens only after you check out. Please check out at the exit first.', status: 403, code: 'not-checked-out' };
+  return { guest };
+}
+
+app.post('/api/feedback/verify', asyncHandler(async (req, res) => {
+  const result = feedbackGuest(req.body?.code);
+  const passCode = passCodeFrom(req.body?.code);
+  if (result.error) return res.status(result.status).json({ error: result.error, code: result.code, passCode });
+  return res.json({ guest: { name: result.guest.name }, passCode });
+}));
+
 app.get('/api/gaming', (req, res) => {
   res.json(gamingPayload());
 });
@@ -303,6 +333,80 @@ app.post('/api/items/:id/request', asyncHandler(async (req, res) => {
   if (!item) return res.status(404).json({ error: 'Item not found.' });
   await commit();
   return res.json({ item, items: getItems() });
+}));
+
+function parseMusicUrl(raw) {
+  const text = cleanString(raw, 400);
+  if (!text) return null;
+  try {
+    const u = new URL(text);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    const host = u.hostname.toLowerCase();
+    const isYouTube =
+      host === 'youtu.be' ||
+      host === 'www.youtube.com' ||
+      host === 'youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'music.youtube.com';
+    const isSpotify = host === 'open.spotify.com';
+    if (!isYouTube && !isSpotify) return null;
+    return { url: u.toString(), platform: isYouTube ? 'youtube' : 'spotify' };
+  } catch {
+    return null;
+  }
+}
+
+app.get('/api/songs', (req, res) => {
+  res.json({ songs: getSongs() });
+});
+
+app.post('/api/songs', asyncHandler(async (req, res) => {
+  const auth = guestFromPass(req.body?.code);
+  if (auth.error) return res.status(auth.status).json({ error: auth.error });
+
+  const parsed = parseMusicUrl(req.body?.url);
+  if (!parsed) {
+    return res.status(400).json({ error: 'Please paste a valid YouTube or Spotify link.' });
+  }
+
+  const existing = findSongByUrl(parsed.url);
+  if (existing) {
+    const song = requestSong({ ...existing, guestName: auth.guest.name });
+    await commit();
+    return res.status(200).json({ song, songs: getSongs() });
+  }
+
+  const meta = await resolveSongMetadata(parsed);
+  const song = requestSong({ ...meta, guestName: auth.guest.name });
+  await commit();
+  return res.status(201).json({ song, songs: getSongs() });
+}));
+
+app.post('/api/feedback', asyncHandler(async (req, res) => {
+  const auth = feedbackGuest(req.body?.code);
+  if (auth.error) return res.status(auth.status).json({ error: auth.error, code: auth.code });
+  const result = addFeedback({
+    guestId: auth.guest.id,
+    guestName: auth.guest.name,
+    ratings: req.body?.ratings,
+  });
+  if (result.error) return res.status(400).json({ error: result.error });
+  await commit();
+  return res.status(201).json({ ok: true, id: result.entry.id });
+}));
+
+app.post('/api/songs/:id/vote', asyncHandler(async (req, res) => {
+  const auth = guestFromPass(req.body?.code);
+  if (auth.error) return res.status(auth.status).json({ error: auth.error });
+
+  const delta = Number(req.body?.delta) < 0 ? -1 : 1;
+  const song = bumpSongRequest(req.params.id, delta, auth.guest.name);
+  if (!song) return res.status(404).json({ error: 'Song not found.' });
+  if (song.error === 'not-requested') {
+    return res.status(400).json({ error: 'You can only remove your own request.' });
+  }
+  await commit();
+  return res.json({ song, songs: getSongs() });
 }));
 
 app.post('/api/payment-requests/mine', asyncHandler(async (req, res) => {
@@ -349,8 +453,9 @@ app.post('/api/payment-requests', asyncHandler(async (req, res) => {
 // Check a guest pass before booking. Only the holder of a valid pass can book.
 app.post('/api/gaming/verify', asyncHandler(async (req, res) => {
   const result = guestFromPass(req.body?.code);
-  if (result.error) return res.status(result.status).json({ error: result.error });
-  return res.json({ guest: { name: result.guest.name } });
+  const passCode = passCodeFrom(req.body?.code);
+  if (result.error) return res.status(result.status).json({ error: result.error, passCode });
+  return res.json({ guest: { name: result.guest.name }, passCode });
 }));
 
 app.post('/api/gaming/my-bookings', asyncHandler(async (req, res) => {
@@ -942,6 +1047,13 @@ app.get('/api/admin/activity', (req, res) => {
   res.json({ activity: entries.slice(0, limit), total: getDb().activity.length });
 });
 
+app.delete('/api/admin/activity/:id', asyncHandler(async (req, res) => {
+  const removed = deleteActivityEntry(req.params.id);
+  if (!removed) return res.status(404).json({ error: 'Activity record not found.' });
+  await commit();
+  res.json({ ok: true, stats: getStats() });
+}));
+
 app.delete('/api/admin/gaming/:id', asyncHandler(async (req, res) => {
   const booking = findBookingById(req.params.id);
   if (!booking) return res.status(404).json({ error: 'Booking not found.' });
@@ -1074,6 +1186,45 @@ app.post('/api/admin/items/:id/vote', asyncHandler(async (req, res) => {
   await commit();
   return res.json({ item, items: getItems() });
 }));
+
+app.get('/api/admin/songs', (req, res) => {
+  res.json({ songs: getSongs() });
+});
+
+app.delete('/api/admin/songs/:id', asyncHandler(async (req, res) => {
+  const removed = deleteSong(req.params.id);
+  if (!removed) return res.status(404).json({ error: 'Song not found.' });
+  logActivity({ kind: 'song', outcome: 'info', message: `Removed song request: ${removed.title}.` });
+  await commit();
+  return res.json({ deleted: true, songs: getSongs() });
+}));
+
+function csvCell(value) {
+  const text = String(value ?? '');
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+app.get('/api/admin/feedback', (req, res) => {
+  res.json({
+    responses: getFeedback(),
+    categories: FEEDBACK_CATEGORIES,
+    ratings: FEEDBACK_RATINGS,
+  });
+});
+
+app.get('/api/admin/feedback/export.csv', (req, res) => {
+  const labelOf = (key) => FEEDBACK_RATINGS.find((r) => r.key === key)?.label || '';
+  const header = ['Submitted at', 'Guest', ...FEEDBACK_CATEGORIES.map((c) => c.label)];
+  const rows = getFeedback().map((entry) => [
+    entry.createdAt,
+    entry.guestName || '',
+    ...FEEDBACK_CATEGORIES.map((c) => labelOf(entry.ratings?.[c.key])),
+  ]);
+  const csv = `\uFEFF${[header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="bbq-event-feedback.csv"');
+  res.send(csv);
+});
 
 app.get('/api/admin/payments', (req, res) => {
   const guests = getDb().guests.filter((g) => !g.revokedAt).map((g) => ({ id: g.id, name: g.name }));

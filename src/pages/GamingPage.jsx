@@ -221,7 +221,7 @@ function GamesScreen({ games, loadingGames, gaming, loadingGaming, gamingError, 
 
       <div className="game-grid game-grid-lg" role="group" aria-label="Games">
         {loadingGames && games.length === 0
-          ? Array.from({ length: 7 }).map((_, idx) => (
+          ? Array.from({ length: 5 }).map((_, idx) => (
               <div className="game-card game-card-skeleton" key={idx} aria-hidden="true" />
             ))
           : games.map((game) => (
@@ -647,10 +647,12 @@ export default function GamingPage() {
     setPassError('');
     try {
       const data = await api('/api/gaming/verify', { method: 'POST', body: { code } });
+      // Save only the pass code, even when the guest pasted a full pass link.
+      const savedCode = data.passCode || code;
       setVerifiedGuest(data.guest);
-      setPassCode(code);
+      setPassCode(savedCode);
       try {
-        window.localStorage.setItem(PASS_KEY, code);
+        window.localStorage.setItem(PASS_KEY, savedCode);
       } catch {
         // Storage can be blocked. The code still works for this visit.
       }

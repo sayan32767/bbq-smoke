@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   History,
@@ -7,6 +7,7 @@ import {
   ScanLine,
   Settings,
   Ticket,
+  Trash2,
   UserCheck,
   UserPlus,
   XCircle,
@@ -46,6 +47,10 @@ export default function ActivityPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [unlocked, setUnlocked] = useState(false);
+  const [confirmId, setConfirmId] = useState(null);
+  const [busyId, setBusyId] = useState(null);
+  const tapsRef = useRef({ count: 0, last: 0 });
   const { notify } = useToast();
 
   const load = useCallback(
@@ -80,12 +85,47 @@ export default function ActivityPage() {
     notify('Activity refreshed.', 'info');
   }
 
+  // Triple tap on the "Gate activity." title shows or hides the remove buttons.
+  function handleTitleTap() {
+    const now = Date.now();
+    const taps = tapsRef.current;
+    const count = now - taps.last < 800 ? taps.count + 1 : 1;
+    tapsRef.current = { count, last: now };
+    if (count >= 3) {
+      setUnlocked((value) => !value);
+      setConfirmId(null);
+      tapsRef.current = { count: 0, last: 0 };
+    }
+  }
+
+  async function handleRemove(entry) {
+    if (busyId) return;
+    if (confirmId !== entry.id) {
+      setConfirmId(entry.id);
+      return;
+    }
+    setBusyId(entry.id);
+    try {
+      await api(`/api/admin/activity/${encodeURIComponent(entry.id)}`, { method: 'DELETE' });
+      setEntries((current) => current.filter((item) => item.id !== entry.id));
+      setConfirmId(null);
+      notify('Activity record removed.', 'success');
+    } catch (err) {
+      setConfirmId(null);
+      notify(err.message || 'Could not remove this record.', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
     <div className="admin-page">
       <header className="admin-page-head">
         <div>
           <p className="eyebrow">Activity</p>
-          <h1>Gate activity.</h1>
+          <h1 className="guest-title-tap" onClick={handleTitleTap}>
+            Gate activity.
+          </h1>
           <p className="admin-page-sub">A running record of gate scans, manual check-ins, guest changes and revoked passes.</p>
         </div>
         <div className="admin-head-actions">
@@ -161,6 +201,18 @@ export default function ActivityPage() {
                 <span className={`badge badge-${entry.outcome === 'admitted' ? 'green' : entry.outcome === 'denied' ? 'red' : 'neutral'}`}>
                   {entry.outcome === 'admitted' ? 'Admitted' : entry.outcome === 'denied' ? 'Denied' : 'Update'}
                 </span>
+                {unlocked ? (
+                  <button
+                    type="button"
+                    className={`icon-btn activity-delete-btn${confirmId === entry.id ? ' is-confirming' : ''}`}
+                    onClick={() => handleRemove(entry)}
+                    disabled={busyId === entry.id}
+                    title={confirmId === entry.id ? 'Tap again to remove' : 'Remove this record'}
+                    aria-label={confirmId === entry.id ? 'Confirm remove activity record' : 'Remove activity record'}
+                  >
+                    <Trash2 size={16} aria-hidden="true" />
+                  </button>
+                ) : null}
               </li>
             ))}
           </ul>
