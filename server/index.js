@@ -42,6 +42,9 @@ import {
   getPayments,
   createPayment,
   deletePayment,
+  getPaymentRequests,
+  createPaymentRequest,
+  reviewPaymentRequest,
 } from './store.js';
 import {
   checkPasscode,
@@ -299,6 +302,47 @@ app.post('/api/items/:id/request', asyncHandler(async (req, res) => {
   if (!item) return res.status(404).json({ error: 'Item not found.' });
   await commit();
   return res.json({ item, items: getItems() });
+}));
+
+app.post('/api/payment-requests/mine', asyncHandler(async (req, res) => {
+  const result = guestFromPass(req.body?.code);
+  if (result.error) return res.status(result.status).json({ error: result.error });
+  const requests = getPaymentRequests().filter((r) => r.guestId === result.guest.id);
+  return res.json({ guest: { name: result.guest.name }, requests });
+}));
+
+app.post('/api/payment-requests', asyncHandler(async (req, res) => {
+  const result = guestFromPass(req.body?.code);
+  if (result.error) return res.status(result.status).json({ error: result.error });
+  const { guest } = result;
+
+  const itemId = cleanString(req.body?.itemId, 60);
+  const quantity = Math.floor(Number(req.body?.quantity) || 0);
+  const amount = Number(req.body?.amount);
+  const note = cleanString(req.body?.note, 160);
+
+  const item = getItems().find((entry) => entry.id === itemId);
+  if (!item) return res.status(400).json({ error: 'Choose an item from the list.' });
+  if (quantity < 1 || quantity > 999) return res.status(400).json({ error: 'Quantity must be at least 1.' });
+  if (!Number.isFinite(amount) || amount < 0) return res.status(400).json({ error: 'Enter a valid amount.' });
+
+  const pendingCount = getPaymentRequests().filter((r) => r.guestId === guest.id && r.status === 'pending').length;
+  if (pendingCount >= 20) {
+    return res.status(429).json({ error: 'Too many pending requests. Wait for the host to review them.' });
+  }
+
+  const request = createPaymentRequest({
+    guestId: guest.id,
+    guestName: guest.name,
+    itemId: item.id,
+    itemName: item.name,
+    quantity,
+    amount: Math.round(amount * 100) / 100,
+    note,
+  });
+  await commit();
+  const requests = getPaymentRequests().filter((r) => r.guestId === guest.id);
+  return res.status(201).json({ request, requests });
 }));
 
 // Check a guest pass before booking. Only the holder of a valid pass can book.
@@ -1034,10 +1078,54 @@ app.get('/api/admin/payments', (req, res) => {
   const guests = getDb().guests.filter((g) => !g.revokedAt).map((g) => ({ id: g.id, name: g.name }));
   res.json({
     payments: getPayments(),
+    paymentRequests: getPaymentRequests(),
     guests,
     items: getItems(),
   });
 });
+
+app.post('/api/admin/payment-requests/:id/approve', asyncHandler(async (req, res) => {
+  const existing = getPaymentRequests().find((r) => r.id === req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Request not found.' });
+  if (existing.status !== 'pending') return res.status(409).json({ error: 'This request was already reviewed.' });
+
+  reviewPaymentRequest(existing.id, 'approved');
+  createPayment({
+    guestId: existing.guestId,
+    guestName: existing.guestName,
+    itemId: existing.itemId,
+    itemName: existing.itemName,
+    quantity: existing.quantity,
+    amount: existing.amount,
+    note: existing.note,
+  });
+  logActivity({
+    kind: 'payment',
+    outcome: 'info',
+    guestId: existing.guestId,
+    guestName: existing.guestName,
+    message: `Approved ${existing.guestName}'s purchase: ${existing.quantity}x ${existing.itemName} (₹${existing.amount}).`,
+  });
+  await commit();
+  return res.json({ payments: getPayments(), paymentRequests: getPaymentRequests() });
+}));
+
+app.post('/api/admin/payment-requests/:id/reject', asyncHandler(async (req, res) => {
+  const existing = getPaymentRequests().find((r) => r.id === req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Request not found.' });
+  if (existing.status !== 'pending') return res.status(409).json({ error: 'This request was already reviewed.' });
+
+  reviewPaymentRequest(existing.id, 'rejected');
+  logActivity({
+    kind: 'payment',
+    outcome: 'info',
+    guestId: existing.guestId,
+    guestName: existing.guestName,
+    message: `Rejected ${existing.guestName}'s purchase: ${existing.quantity}x ${existing.itemName} (₹${existing.amount}).`,
+  });
+  await commit();
+  return res.json({ paymentRequests: getPaymentRequests() });
+}));
 
 app.post('/api/admin/payments', asyncHandler(async (req, res) => {
   const guestId = cleanString(req.body?.guestId, 40);

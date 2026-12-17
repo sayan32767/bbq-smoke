@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Minus, Plus, Trash2, Users, Wallet } from 'lucide-react';
+import { Check, Copy, Minus, Plus, Trash2, Users, Wallet, X } from 'lucide-react';
 import { api, copyText, formatDateTime } from '../lib/api.js';
 import { useToast } from '../components/Toast.jsx';
 import { itemVisual } from './bbqItems.js';
@@ -10,6 +10,7 @@ function formatMoney(value) {
 
 export default function PaymentsPage() {
   const [payments, setPayments] = useState([]);
+  const [paymentRequests, setPaymentRequests] = useState([]);
   const [guests, setGuests] = useState([]);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -30,6 +31,7 @@ export default function PaymentsPage() {
     try {
       const data = await api('/api/admin/payments');
       setPayments(data.payments || []);
+      setPaymentRequests(data.paymentRequests || []);
       setGuests(data.guests || []);
       setItems(data.items || []);
       if (!guestId && data.guests?.length) setGuestId(data.guests[0].id);
@@ -128,6 +130,17 @@ export default function PaymentsPage() {
     }
   }
 
+  async function handleReviewRequest(id, action) {
+    try {
+      const data = await api(`/api/admin/payment-requests/${encodeURIComponent(id)}/${action}`, { method: 'POST' });
+      if (Array.isArray(data.payments)) setPayments(data.payments);
+      setPaymentRequests(data.paymentRequests || []);
+      notify(action === 'approve' ? 'Purchase approved and added to split.' : 'Purchase rejected.', 'info');
+    } catch (err) {
+      notify(err.message || 'Could not update request.', 'error');
+    }
+  }
+
   async function handleDelete(id) {
     try {
       const data = await api(`/api/admin/payments/${encodeURIComponent(id)}`, { method: 'DELETE' });
@@ -190,6 +203,47 @@ export default function PaymentsPage() {
               </div>
             </article>
           </section>
+
+          {paymentRequests.some((r) => r.status === 'pending') ? (
+            <section className="admin-card" style={{ marginBottom: '24px', paddingBlock: '24px' }}>
+              <h2 style={{ margin: '0 0 16px' }}>Pending approvals</h2>
+              <ul className="split-list">
+                {paymentRequests
+                  .filter((r) => r.status === 'pending')
+                  .map((r) => (
+                    <li className="split-row" key={r.id}>
+                      <div>
+                        <strong>
+                          {r.guestName} · {r.quantity}× {r.itemName} ({formatMoney(r.amount)})
+                        </strong>
+                        <small>
+                          {formatDateTime(r.createdAt)}
+                          {r.note ? ` · ${r.note}` : ''}
+                        </small>
+                      </div>
+                      <div className="pay-log-right">
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => handleReviewRequest(r.id, 'approve')}
+                        >
+                          <Check size={14} aria-hidden="true" />
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          onClick={() => handleReviewRequest(r.id, 'reject')}
+                        >
+                          <X size={14} aria-hidden="true" />
+                          Reject
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+              </ul>
+            </section>
+          ) : null}
 
           <div className="payments-layout">
             <section className="admin-card payments-form-card">
@@ -279,7 +333,7 @@ export default function PaymentsPage() {
                   </div>
 
                   <div className="field">
-                    <label htmlFor="pay-amount">Total amount (₹)</label>
+                    <label htmlFor="pay-amount">Total amount paid (₹)</label>
                     <input
                       id="pay-amount"
                       type="number"
@@ -290,6 +344,7 @@ export default function PaymentsPage() {
                       onChange={(e) => setAmount(e.target.value)}
                       required
                     />
+                    <small className="field-hint">Enter the full amount paid for all units (not the per-pack price).</small>
                   </div>
                 </div>
 

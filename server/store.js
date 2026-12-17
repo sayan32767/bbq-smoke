@@ -73,6 +73,7 @@ function emptyDb() {
     games: DEFAULT_GAMES.map((g) => ({ ...g })),
     items: DEFAULT_BBQ_ITEMS.map((item) => ({ ...item })),
     payments: [],
+    paymentRequests: [],
     counters: { nextGuest: 1 },
     admin: { passcodeHash: '', sessionVersion: 0, mailPasscodeHash: '', mailVersion: 0 },
   };
@@ -187,6 +188,24 @@ function normalizeGames(rawGames) {
   return Array.from(byId.values());
 }
 
+function normalizePaymentRequest(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string') return null;
+  const status = raw.status === 'approved' || raw.status === 'rejected' ? raw.status : 'pending';
+  return {
+    id: raw.id,
+    guestId: typeof raw.guestId === 'string' ? raw.guestId : '',
+    guestName: typeof raw.guestName === 'string' ? raw.guestName : '',
+    itemId: typeof raw.itemId === 'string' ? raw.itemId : '',
+    itemName: typeof raw.itemName === 'string' ? raw.itemName : '',
+    quantity: Number.isFinite(Number(raw.quantity)) ? Math.max(1, Math.floor(Number(raw.quantity))) : 1,
+    amount: Number.isFinite(Number(raw.amount)) ? Math.max(0, Number(raw.amount)) : 0,
+    note: typeof raw.note === 'string' ? raw.note : '',
+    status,
+    createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date(0).toISOString(),
+    reviewedAt: typeof raw.reviewedAt === 'string' ? raw.reviewedAt : null,
+  };
+}
+
 function normalizeDb(raw) {
   const fresh = emptyDb();
   if (!raw || typeof raw !== 'object') return fresh;
@@ -203,6 +222,9 @@ function normalizeDb(raw) {
     games: normalizeGames(raw.games),
     items: normalizeItems(raw.items),
     payments: Array.isArray(raw.payments) ? raw.payments.map(normalizePayment).filter(Boolean) : [],
+    paymentRequests: Array.isArray(raw.paymentRequests)
+      ? raw.paymentRequests.map(normalizePaymentRequest).filter(Boolean)
+      : [],
     counters: {
       nextGuest: Number.isFinite(Number(raw.counters?.nextGuest)) && Number(raw.counters.nextGuest) >= 1
         ? Math.floor(Number(raw.counters.nextGuest))
@@ -494,6 +516,7 @@ function mergeExternal(freshRaw, ours, baseRaw) {
     games: mergeGames(base, fresh, ours),
     items: mergeItems(base, fresh, ours),
     payments: mergePayments(base, fresh, ours),
+    paymentRequests: mergePaymentRequests(base, fresh, ours),
     counters: {
       nextGuest: Math.max(ours.counters?.nextGuest || 1, fresh.counters?.nextGuest || 1),
     },
@@ -574,6 +597,34 @@ function mergePayments(base, fresh, ours) {
     seen.add(p.id);
     if (baseIds.has(p.id) && !oursById.has(p.id)) continue;
     out.push(p);
+  }
+  out.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  return out;
+}
+
+function mergePaymentRequests(base, fresh, ours) {
+  const baseById = new Map((base?.paymentRequests || []).map((r) => [r.id, r]));
+  const freshById = new Map((fresh?.paymentRequests || []).map((r) => [r.id, r]));
+  const oursById = new Map((ours?.paymentRequests || []).map((r) => [r.id, r]));
+  const allIds = new Set([...freshById.keys(), ...oursById.keys()]);
+  const out = [];
+  for (const id of allIds) {
+    const b = baseById.get(id);
+    const f = freshById.get(id);
+    const o = oursById.get(id);
+    if (!o) {
+      if (!b && f) out.push(f);
+      continue;
+    }
+    if (!f) {
+      if (!b) out.push(o);
+      continue;
+    }
+    const oChanged = !b || o.status !== b.status || o.reviewedAt !== b.reviewedAt;
+    const fChanged = !b || f.status !== b.status || f.reviewedAt !== b.reviewedAt;
+    if (oChanged && !fChanged) out.push(o);
+    else if (fChanged && !oChanged) out.push(f);
+    else out.push(String(o.reviewedAt || '') >= String(f.reviewedAt || '') ? o : f);
   }
   out.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   return out;
@@ -732,6 +783,7 @@ export function clearDatabase() {
   db.games = DEFAULT_GAMES.map((g) => ({ ...g }));
   db.items = DEFAULT_BBQ_ITEMS.map((item) => ({ ...item }));
   db.payments = [];
+  db.paymentRequests = [];
   db.counters = { nextGuest: 1 };
   schedulePersist();
   return { guests: removedGuests, activity: removedActivity };
@@ -965,6 +1017,37 @@ export function deletePayment(id) {
   if (index === -1) return null;
   const [removed] = db.payments.splice(index, 1);
   return removed;
+}
+
+export function getPaymentRequests() {
+  return [...(db.paymentRequests || [])].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+}
+
+export function createPaymentRequest({ guestId, guestName, itemId, itemName, quantity, amount, note = '' }) {
+  const req = {
+    id: crypto.randomUUID(),
+    guestId,
+    guestName,
+    itemId,
+    itemName,
+    quantity: Math.max(1, Math.floor(Number(quantity) || 1)),
+    amount: Math.max(0, Number(amount) || 0),
+    note,
+    status: 'pending',
+    createdAt: new Date().toISOString(),
+    reviewedAt: null,
+  };
+  if (!Array.isArray(db.paymentRequests)) db.paymentRequests = [];
+  db.paymentRequests.unshift(req);
+  return req;
+}
+
+export function reviewPaymentRequest(id, status) {
+  const req = (db.paymentRequests || []).find((entry) => entry.id === id);
+  if (!req) return null;
+  req.status = status === 'approved' ? 'approved' : 'rejected';
+  req.reviewedAt = new Date().toISOString();
+  return req;
 }
 
 export function findGuestById(id) {
