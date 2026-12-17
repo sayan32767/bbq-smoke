@@ -43,6 +43,56 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Custom scrollbars, matched to the site theme */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--br-yellow) var(--cream-deep);
+}
+
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--cream-deep);
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid var(--cream-deep);
+  border-radius: 999px;
+  background: var(--br-yellow);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--br-orange);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--cream-deep);
+}
+
+.admin-side {
+  scrollbar-color: var(--br-yellow) var(--forest-soft);
+}
+
+.admin-side::-webkit-scrollbar-track {
+  background: var(--forest-soft);
+}
+
+.admin-side::-webkit-scrollbar-thumb {
+  border-color: var(--forest-soft);
+  background: var(--br-yellow);
+}
+
+.admin-side::-webkit-scrollbar-thumb:hover {
+  background: var(--br-orange);
+}
+
+.admin-side::-webkit-scrollbar-corner {
+  background: var(--forest-soft);
+}
+
 img,
 svg,
 video {
