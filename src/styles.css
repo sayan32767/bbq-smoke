@@ -4898,12 +4898,20 @@ ul {
     background: rgba(248, 241, 228, 0.12);
   }
 
-  .admin-side-backdrop.is-open {
+  .admin-side-backdrop {
     position: fixed;
     inset: 0;
     z-index: 60;
     display: block;
     background: rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.24s ease;
+  }
+
+  .admin-side-backdrop.is-open {
+    opacity: 1;
+    pointer-events: auto;
   }
 
   .admin-side {
@@ -4917,13 +4925,14 @@ ul {
     height: 100dvh;
     transform: translateX(-100%);
     visibility: hidden;
-    transition: transform 0.24s ease, visibility 0.24s ease;
+    transition: transform 0.24s ease, visibility 0s linear 0.24s;
     box-shadow: 18px 0 40px -20px rgba(0, 0, 0, 0.65);
   }
 
   .admin-side.is-open {
     transform: translateX(0);
     visibility: visible;
+    transition: transform 0.24s ease, visibility 0s linear 0s;
   }
 
   .admin-side-brand {
@@ -4985,15 +4994,31 @@ ul {
     display: none;
   }
 
-  .mobile-drawer-backdrop.is-open {
+  .my-pass-icon {
+    display: none;
+  }
+
+  .btn.btn-dark.btn-sm.is-checking .my-pass-text {
+    display: none;
+  }
+
+  .mobile-drawer-backdrop {
     position: fixed;
     inset: 0;
     z-index: 60;
     display: block;
     background: rgba(20, 32, 24, 0.5);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
   }
 
-  .mobile-drawer.is-open {
+  .mobile-drawer-backdrop.is-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .mobile-drawer {
     position: fixed;
     top: 0;
     left: 0;
@@ -5008,16 +5033,15 @@ ul {
     background: var(--br-cream, var(--cream));
     border-right: 3px solid var(--br-ink, var(--ink));
     box-shadow: 18px 0 40px -20px rgba(20, 32, 24, 0.55);
-    animation: drawer-in 0.22s ease;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.22s ease, visibility 0s linear 0.22s;
   }
 
-  @keyframes drawer-in {
-    from {
-      transform: translateX(-100%);
-    }
-    to {
-      transform: translateX(0);
-    }
+  .mobile-drawer.is-open {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform 0.22s ease, visibility 0s linear 0s;
   }
 
   .mobile-drawer-head {
@@ -5752,8 +5776,9 @@ ul {
 }
 
 @media (max-width: 780px) and (prefers-reduced-motion: reduce) {
+  .mobile-drawer,
   .mobile-drawer.is-open {
-    animation: none;
+    transition: none;
   }
 }
 

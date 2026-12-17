@@ -301,13 +301,18 @@ export default function HomePage() {
               <Lock size={15} aria-hidden="true" />
               <span>Staff login</span>
             </Link>
-            <a className="btn btn-dark btn-sm" href="#find-pass" onClick={handleMyPassClick} aria-busy={checkingPass}>
+            <a
+              className={`btn btn-dark btn-sm ${checkingPass ? 'is-checking' : ''}`}
+              href="#find-pass"
+              onClick={handleMyPassClick}
+              aria-busy={checkingPass}
+            >
               {checkingPass ? (
-                <span className="spinner" style={{ width: '14px', height: '14px', borderWidth: '2px' }} aria-hidden="true" />
+                <span className="spinner my-pass-spinner" style={{ width: '14px', height: '14px', borderWidth: '2px' }} aria-hidden="true" />
               ) : (
-                <Ticket size={16} aria-hidden="true" />
+                <Ticket className="my-pass-icon" size={16} aria-hidden="true" />
               )}
-              {checkingPass ? 'Checking…' : 'My pass'}
+              <span className="my-pass-text">{checkingPass ? 'Checking…' : 'My pass'}</span>
             </a>
           </div>
         </div>
