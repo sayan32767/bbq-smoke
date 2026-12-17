@@ -182,6 +182,7 @@ function publicPass(guest) {
     id: guest.id,
     name: guest.name,
     token: guest.token,
+    duties: Array.isArray(guest.duties) ? guest.duties : [],
     checkedInAt: guest.checkedInAt,
     checkedOutAt: guest.checkedOutAt || null,
     status: guestStatus(guest),

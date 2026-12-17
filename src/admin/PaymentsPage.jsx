@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Minus, Plus, Trash2, Users, Wallet } from 'lucide-react';
-import { api, formatDateTime } from '../lib/api.js';
+import { Check, Copy, Minus, Plus, Trash2, Users, Wallet } from 'lucide-react';
+import { api, copyText, formatDateTime } from '../lib/api.js';
 import { useToast } from '../components/Toast.jsx';
 import { itemVisual } from './bbqItems.js';
 
@@ -21,6 +21,7 @@ export default function PaymentsPage() {
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [copiedSplit, setCopiedSplit] = useState(false);
   const { notify } = useToast();
 
   const load = useCallback(async () => {
@@ -100,6 +101,30 @@ export default function PaymentsPage() {
       notify(err.message || 'Could not log purchase.', 'error');
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleCopySplit() {
+    const lines = [
+      'Smoke & Sizzle BBQ — Expense Split',
+      `Total spent: ${formatMoney(summary.totalSpent)}`,
+      `Per guest (${summary.guestCount}): ${formatMoney(summary.perGuestShare)}`,
+      '',
+      ...summary.breakdown.map((entry) => {
+        const net =
+          entry.balance >= 0
+            ? `Gets ${formatMoney(entry.balance)}`
+            : `Owes ${formatMoney(Math.abs(entry.balance))}`;
+        return `- ${entry.name}: Paid ${formatMoney(entry.spent)} (${net})`;
+      }),
+    ];
+    try {
+      await copyText(lines.join('\n'));
+      setCopiedSplit(true);
+      notify('Split summary copied.', 'success');
+      window.setTimeout(() => setCopiedSplit(false), 2000);
+    } catch {
+      notify('Could not copy automatically.', 'error');
     }
   }
 
@@ -286,7 +311,15 @@ export default function PaymentsPage() {
             </section>
 
             <section className="admin-card">
-              <h2>Per-person spend &amp; split</h2>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: '12px' }}>
+                <h2 style={{ margin: 0 }}>Per-person spend &amp; split</h2>
+                {summary.breakdown.length > 0 ? (
+                  <button type="button" className="btn btn-outline btn-sm" onClick={handleCopySplit}>
+                    {copiedSplit ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                    {copiedSplit ? 'Copied' : 'Copy split'}
+                  </button>
+                ) : null}
+              </div>
               {summary.breakdown.length === 0 ? (
                 <p className="admin-empty">No guests found yet.</p>
               ) : (

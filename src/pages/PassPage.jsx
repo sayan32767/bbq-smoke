@@ -200,6 +200,12 @@ export default function PassPage() {
                 <span className="pass-label">Entry</span>
                 <strong>Admit one guest · one entry</strong>
               </div>
+              {guest.duties?.length > 0 ? (
+                <div className="pass-info-box">
+                  <span className="pass-label">Your duties</span>
+                  <strong>{guest.duties.join(', ')}</strong>
+                </div>
+              ) : null}
               <div className="pass-info-box">
                 <span className="pass-label">Status</span>
                 <strong>{statusText}</strong>

@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TERRACE, LAYOUT } from '../terrace/terraceConfig.js';
@@ -11,6 +12,8 @@ function standard(color, extra = {}) {
 // Drag to orbit, scroll to zoom. Sizes and positions come from terraceConfig.js.
 export default function TerraceScene() {
   const mountRef = useRef(null);
+  const navigate = useNavigate();
+  const [hoverTip, setHoverTip] = useState(null);
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -378,7 +381,67 @@ export default function TerraceScene() {
       renderer.render(scene, camera);
     });
 
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downPos = null;
+
+    function hitGrill(clientX, clientY) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObject(grill, true);
+      if (hits.length === 0) return null;
+      return {
+        x: Math.min(rect.width - 16, Math.max(16, clientX - rect.left)),
+        y: Math.max(44, clientY - rect.top - 14),
+      };
+    }
+
+    function onPointerMove(e) {
+      const hit = hitGrill(e.clientX, e.clientY);
+      if (hit) {
+        renderer.domElement.style.cursor = 'pointer';
+        setHoverTip(hit);
+      } else {
+        renderer.domElement.style.cursor = '';
+        setHoverTip(null);
+      }
+    }
+
+    function onPointerDown(e) {
+      downPos = { x: e.clientX, y: e.clientY };
+    }
+
+    function onPointerUp(e) {
+      if (!downPos) return;
+      const dx = e.clientX - downPos.x;
+      const dy = e.clientY - downPos.y;
+      downPos = null;
+      if (Math.hypot(dx, dy) > 6) return;
+      if (hitGrill(e.clientX, e.clientY)) {
+        navigate('/order');
+      }
+    }
+
+    function onPointerLeave() {
+      downPos = null;
+      renderer.domElement.style.cursor = '';
+      setHoverTip(null);
+    }
+
+    const dom = renderer.domElement;
+    dom.addEventListener('pointermove', onPointerMove);
+    dom.addEventListener('pointerdown', onPointerDown);
+    dom.addEventListener('pointerup', onPointerUp);
+    dom.addEventListener('pointerleave', onPointerLeave);
+
     return () => {
+      dom.removeEventListener('pointermove', onPointerMove);
+      dom.removeEventListener('pointerdown', onPointerDown);
+      dom.removeEventListener('pointerup', onPointerUp);
+      dom.removeEventListener('pointerleave', onPointerLeave);
       renderer.setAnimationLoop(null);
       observer.disconnect();
       controls.dispose();
@@ -394,5 +457,13 @@ export default function TerraceScene() {
     };
   }, []);
 
-  return <div className="room-canvas" ref={mountRef} role="img" aria-label="3D view of the host's terrace" />;
+  return (
+    <div className="room-canvas" ref={mountRef} role="img" aria-label="3D view of the host's terrace">
+      {hoverTip ? (
+        <div className="room-tooltip" style={{ left: `${hoverTip.x}px`, top: `${hoverTip.y}px` }}>
+          Click to order BBQ items
+        </div>
+      ) : null}
+    </div>
+  );
 }

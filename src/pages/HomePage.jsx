@@ -116,6 +116,23 @@ const BRING_ITEMS = [
   },
 ];
 
+function eventCountdown(event) {
+  if (!event?.date) return '';
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (event.date > todayStr) {
+    const [y, m, d] = event.date.split('-').map(Number);
+    const target = new Date(y, m - 1, d);
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const days = Math.round((target - today) / 86400000);
+    return days === 1 ? 'Tomorrow' : `${days} days to go`;
+  }
+  if (event.date === todayStr) {
+    return 'Happening today';
+  }
+  return '';
+}
+
 export default function HomePage() {
   const [event, setEvent] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -250,7 +267,7 @@ export default function HomePage() {
             <div className="hero-copy">
               <div className="hero-kicker">
                 <Sparkles size={15} aria-hidden="true" />
-                A barbecue party · Pass required
+                A barbecue party · Pass required{eventCountdown(event) ? ` · ${eventCountdown(event)}` : ''}
               </div>
               <h1 className="hero-title">
                 {leadWords ? <span>{leadWords} </span> : null}
