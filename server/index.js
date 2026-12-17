@@ -307,6 +307,19 @@ app.post('/api/gaming/verify', asyncHandler(async (req, res) => {
   return res.json({ guest: { name: result.guest.name } });
 }));
 
+app.post('/api/gaming/my-bookings', asyncHandler(async (req, res) => {
+  const result = guestFromPass(req.body?.code);
+  if (result.error) return res.status(result.status).json({ error: result.error });
+  const bookings = getGamingBookings()
+    .filter((b) => b.guestId === result.guest.id)
+    .map(publicBooking);
+  return res.json({
+    guest: { name: result.guest.name },
+    eventDate: getSettings().date,
+    bookings,
+  });
+}));
+
 app.post('/api/gaming/bookings', asyncHandler(async (req, res) => {
   const slot = cleanString(req.body?.slot, 5);
   const game = cleanString(req.body?.game, 60);

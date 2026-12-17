@@ -121,8 +121,38 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [passInput, setPassInput] = useState('');
+  const [checkingPass, setCheckingPass] = useState(false);
   const [passError, setPassError] = useState('');
   const navigate = useNavigate();
+
+  async function handleMyPassClick(e) {
+    if (checkingPass) {
+      e.preventDefault();
+      return;
+    }
+    let saved = '';
+    try {
+      saved = window.localStorage.getItem('bbq_pass_code') || '';
+    } catch {
+      saved = '';
+    }
+    if (!saved) return;
+    e.preventDefault();
+    setCheckingPass(true);
+    try {
+      await api('/api/gaming/verify', { method: 'POST', body: { code: saved } });
+      navigate(`/pass/${encodeURIComponent(saved)}`);
+    } catch {
+      try {
+        window.localStorage.removeItem('bbq_pass_code');
+      } catch {
+        // ignore
+      }
+      document.getElementById('find-pass')?.scrollIntoView({ behavior: 'smooth' });
+    } finally {
+      setCheckingPass(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -201,9 +231,13 @@ export default function HomePage() {
             <Link to="/gaming">Gaming slots</Link>
             <Link to="/order">Order</Link>
           </nav>
-          <a className="btn btn-dark btn-sm" href="#find-pass">
-            <Ticket size={16} aria-hidden="true" />
-            My pass
+          <a className="btn btn-dark btn-sm" href="#find-pass" onClick={handleMyPassClick} aria-busy={checkingPass}>
+            {checkingPass ? (
+              <span className="spinner" style={{ width: '14px', height: '14px', borderWidth: '2px' }} aria-hidden="true" />
+            ) : (
+              <Ticket size={16} aria-hidden="true" />
+            )}
+            {checkingPass ? 'Checking…' : 'My pass'}
           </a>
         </div>
       </header>

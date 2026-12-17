@@ -136,7 +136,20 @@ function PassBox({ verifiedGuest, passCode, setPassCode, passError, setPassError
   );
 }
 
-function GamesScreen({ games, loadingGames, gaming, loadingGaming, gamingError, onRefresh }) {
+function slotStatus(slot, eventDate) {
+  const hour = Number(String(slot || '').slice(0, 2));
+  if (!eventDate || !Number.isFinite(hour)) return 'upcoming';
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (eventDate > todayStr) return 'upcoming';
+  if (eventDate < todayStr) return 'completed';
+  const currentHour = now.getHours();
+  if (currentHour >= hour + 1) return 'completed';
+  if (currentHour === hour) return 'live';
+  return 'upcoming';
+}
+
+function GamesScreen({ games, loadingGames, gaming, loadingGaming, gamingError, onRefresh, myBookings, eventDate, verifiedGuest }) {
   const navigate = useNavigate();
   const freeCount = gaming ? gaming.slots.filter((item) => item.available).length : null;
 
@@ -152,6 +165,34 @@ function GamesScreen({ games, loadingGames, gaming, loadingGaming, gamingError, 
           pass. Only guests with a valid pass can book.
         </p>
       </div>
+
+      {verifiedGuest && myBookings.length > 0 ? (
+        <section className="ticket-stubs-bar" aria-label="Your booked slots">
+          <div className="ticket-stubs-head">
+            <span className="ticket-stubs-eyebrow">Your booked slots</span>
+            <span className="ticket-stubs-guest">{verifiedGuest.name}</span>
+          </div>
+          <div className="ticket-stubs-row">
+            {myBookings.map((b) => {
+              const status = slotStatus(b.slot, eventDate);
+              return (
+                <article className={`mini-ticket is-${status}`} key={b.id}>
+                  <div className="mini-ticket-stub">
+                    <span>{slotLabel(b.slot).replace(':00 ', '').replace(' – ', '–').replace(':00 ', '')}</span>
+                  </div>
+                  <div className="mini-ticket-perf" aria-hidden="true" />
+                  <div className="mini-ticket-body">
+                    <strong className="mini-ticket-game">{b.game}</strong>
+                    <span className="mini-ticket-status">
+                      {status === 'completed' ? 'Done' : status === 'live' ? 'Live now' : 'Upcoming'}
+                    </span>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
 
       {gamingError ? (
         <p className="field-error form-alert" role="alert">
@@ -544,6 +585,7 @@ export default function GamingPage() {
 
   const [games, setGames] = useState([]);
   const [loadingGames, setLoadingGames] = useState(true);
+  const [myBookings, setMyBookings] = useState([]);
   const [gaming, setGaming] = useState(null);
   const [loadingGaming, setLoadingGaming] = useState(true);
   const [gamingError, setGamingError] = useState('');
@@ -658,6 +700,16 @@ export default function GamingPage() {
 
   // Keep the slots fresh while people book: refresh on focus and every 15 s.
   useEffect(() => {
+    if (!verifiedGuest || !passCode) {
+      setMyBookings([]);
+      return;
+    }
+    api('/api/gaming/my-bookings', { method: 'POST', body: { code: passCode } })
+      .then((data) => setMyBookings(data.bookings || []))
+      .catch(() => setMyBookings([]));
+  }, [verifiedGuest, passCode, gaming]);
+
+  useEffect(() => {
     const onFocus = () => loadGaming(true);
     window.addEventListener('focus', onFocus);
     const timer = window.setInterval(() => loadGaming(true), 15000);
@@ -759,6 +811,9 @@ export default function GamingPage() {
         loadingGaming={loadingGaming}
         gamingError={gamingError}
         onRefresh={() => loadGaming()}
+        myBookings={myBookings}
+        eventDate={event?.date}
+        verifiedGuest={verifiedGuest}
       />
     );
   } else if (screen === 'slots') {
