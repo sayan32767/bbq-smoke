@@ -10,7 +10,9 @@ import {
   ExternalLink,
   Flame,
   Gamepad2,
+  Lock,
   MapPin,
+  Menu,
   PartyPopper,
   QrCode,
   ScanLine,
@@ -18,6 +20,7 @@ import {
   Shirt,
   Sparkles,
   Ticket,
+  X,
 } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import { api, eventLocationLabel, extractPassCode, formatDate, formatTimeRange, mapLinkFor } from '../lib/api.js';
@@ -28,6 +31,26 @@ import grillImage from '../assets/bbq-grill.webp';
 import coalsImage from '../assets/bbq-coals.webp';
 import fireImage from '../assets/bbq-fire.webp';
 import smokeImage from '../assets/bbq-smoke.webp';
+
+const NAV_LINKS = [
+  { to: '/room', label: '3D room' },
+  { to: '/terrace', label: '3D terrace' },
+  { to: '/gaming', label: 'Gaming slots' },
+  { to: '/order', label: 'Order' },
+  { to: '/songs', label: 'Songs' },
+  { to: '/feedback', label: 'Feedback' },
+];
+
+const MENU_LINKS = [
+  { href: '#find-pass', label: 'My pass' },
+  { to: '/room', label: '3D room' },
+  { to: '/terrace', label: '3D terrace' },
+  { to: '/gaming', label: 'Gaming slots' },
+  { to: '/order', label: 'Order' },
+  { to: '/songs', label: 'Songs' },
+  { to: '/feedback', label: 'Feedback' },
+  { to: '/admin', label: 'Staff login' },
+];
 
 const MARQUEE_ITEMS = [
   'GRILL MASTER SPECIAL',
@@ -140,7 +163,22 @@ export default function HomePage() {
   const [passInput, setPassInput] = useState('');
   const [checkingPass, setCheckingPass] = useState(false);
   const [passError, setPassError] = useState('');
+  const [navOpen, setNavOpen] = useState(false);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!navOpen) return undefined;
+    function onKeyDown(e) {
+      if (e.key === 'Escape') setNavOpen(false);
+    }
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [navOpen]);
 
   async function handleMyPassClick(e) {
     if (checkingPass) {
@@ -238,25 +276,74 @@ export default function HomePage() {
     <div className="home">
       <header className="site-nav">
         <div className="container nav-inner">
-          <Logo />
+          <div className="nav-brand-group">
+            <button
+              type="button"
+              className="nav-toggle"
+              aria-label={navOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={navOpen}
+              aria-controls="mobile-nav-drawer"
+              onClick={() => setNavOpen((open) => !open)}
+            >
+              <Menu size={20} aria-hidden="true" />
+            </button>
+            <Logo />
+          </div>
           <nav className="nav-links" aria-label="Main navigation">
-            <Link to="/room">3D room</Link>
-            <Link to="/terrace">3D terrace</Link>
-            <Link to="/gaming">Gaming slots</Link>
-            <Link to="/order">Order</Link>
-            <Link to="/songs">Songs</Link>
-            <Link to="/feedback">Feedback</Link>
+            {NAV_LINKS.map((item) => (
+              <Link key={item.to} to={item.to}>
+                {item.label}
+              </Link>
+            ))}
           </nav>
-          <a className="btn btn-dark btn-sm" href="#find-pass" onClick={handleMyPassClick} aria-busy={checkingPass}>
-            {checkingPass ? (
-              <span className="spinner" style={{ width: '14px', height: '14px', borderWidth: '2px' }} aria-hidden="true" />
-            ) : (
-              <Ticket size={16} aria-hidden="true" />
-            )}
-            {checkingPass ? 'Checking…' : 'My pass'}
-          </a>
+          <div className="nav-actions">
+            <Link className="nav-staff-link" to="/admin" aria-label="Staff login" title="Staff login">
+              <Lock size={15} aria-hidden="true" />
+              <span>Staff login</span>
+            </Link>
+            <a className="btn btn-dark btn-sm" href="#find-pass" onClick={handleMyPassClick} aria-busy={checkingPass}>
+              {checkingPass ? (
+                <span className="spinner" style={{ width: '14px', height: '14px', borderWidth: '2px' }} aria-hidden="true" />
+              ) : (
+                <Ticket size={16} aria-hidden="true" />
+              )}
+              {checkingPass ? 'Checking…' : 'My pass'}
+            </a>
+          </div>
         </div>
       </header>
+
+      <div
+        className={`mobile-drawer-backdrop ${navOpen ? 'is-open' : ''}`}
+        onClick={() => setNavOpen(false)}
+        aria-hidden="true"
+      />
+      <aside
+        id="mobile-nav-drawer"
+        className={`mobile-drawer ${navOpen ? 'is-open' : ''}`}
+        aria-label="Mobile navigation"
+        aria-hidden={!navOpen}
+      >
+        <div className="mobile-drawer-head">
+          <Logo />
+          <button type="button" className="mobile-drawer-close" onClick={() => setNavOpen(false)} aria-label="Close menu">
+            <X size={20} aria-hidden="true" />
+          </button>
+        </div>
+        <nav className="mobile-drawer-links" aria-label="Main navigation">
+          {MENU_LINKS.map((item) =>
+            item.href ? (
+              <a key={item.href} href={item.href} onClick={() => setNavOpen(false)}>
+                {item.label}
+              </a>
+            ) : (
+              <Link key={item.to} to={item.to} onClick={() => setNavOpen(false)}>
+                {item.label}
+              </Link>
+            )
+          )}
+        </nav>
+      </aside>
 
       <main>
         <section className="hero">

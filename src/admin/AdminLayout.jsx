@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   ExternalLink,
   Gamepad2,
@@ -7,6 +7,7 @@ import {
   Joystick,
   LayoutDashboard,
   LogOut,
+  Menu,
   MessageSquareHeart,
   Music,
   ScanLine,
@@ -14,6 +15,7 @@ import {
   ShoppingBasket,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import { useAuth } from '../auth.jsx';
@@ -37,9 +39,29 @@ const NAV_ITEMS = [
 
 export default function AdminLayout() {
   const [eventName, setEventName] = useState('Smoke & Sizzle BBQ');
+  const [navOpen, setNavOpen] = useState(false);
   const { logout } = useAuth();
   const { notify } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    setNavOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!navOpen) return undefined;
+    function onKeyDown(e) {
+      if (e.key === 'Escape') setNavOpen(false);
+    }
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [navOpen]);
 
   useEffect(() => {
     let active = true;
@@ -64,9 +86,32 @@ export default function AdminLayout() {
 
   return (
     <div className="admin-shell">
-      <aside className="admin-side">
+      <header className="admin-mobile-bar">
+        <button
+          type="button"
+          className="admin-menu-toggle"
+          aria-label={navOpen ? 'Close menu' : 'Open menu'}
+          aria-expanded={navOpen}
+          aria-controls="admin-nav-drawer"
+          onClick={() => setNavOpen((open) => !open)}
+        >
+          <Menu size={20} aria-hidden="true" />
+        </button>
+        <Logo light to="/admin" ariaLabel={`${eventName} — admin`} />
+      </header>
+
+      <div
+        className={`admin-side-backdrop ${navOpen ? 'is-open' : ''}`}
+        onClick={() => setNavOpen(false)}
+        aria-hidden="true"
+      />
+
+      <aside id="admin-nav-drawer" className={`admin-side ${navOpen ? 'is-open' : ''}`}>
         <div className="admin-side-brand">
           <Logo light to="/admin" ariaLabel={`${eventName} — admin`} />
+          <button type="button" className="admin-side-close" onClick={() => setNavOpen(false)} aria-label="Close menu">
+            <X size={20} aria-hidden="true" />
+          </button>
         </div>
 
         <nav className="admin-nav" aria-label="Admin navigation">
@@ -77,6 +122,7 @@ export default function AdminLayout() {
                 key={item.to}
                 to={item.to}
                 end={item.end}
+                onClick={() => setNavOpen(false)}
                 className={({ isActive }) => `admin-nav-link ${isActive ? 'is-active' : ''} ${item.accent ? 'is-accent' : ''}`}
               >
                 <Icon size={19} aria-hidden="true" />
