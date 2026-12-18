@@ -1,97 +1,50 @@
 import { Link, useLocation } from 'react-router-dom';
 import Logo from './Logo.jsx';
+import useMyPass from '../lib/useMyPass.js';
 
-// Footer text and links for each event page.
-const FOOTERS = {
-  '/gaming': {
-    blurb: 'Book a one-hour gaming PC slot. 10 AM to 5 PM.',
-    links: [
-      { to: '/', label: 'Home' },
-      { to: '/room', label: '3D room' },
-      { to: '/terrace', label: '3D terrace' },
-      { to: '/order', label: 'Order food' },
-      { to: '/songs', label: 'Song requests' },
-    ],
-  },
-  '/room': {
-    blurb: 'A 3D look inside the party room. Drag to turn, scroll to zoom.',
-    links: [
-      { to: '/', label: 'Home' },
-      { to: '/gaming', label: 'Gaming slots' },
-      { to: '/terrace', label: '3D terrace' },
-      { to: '/order', label: 'Order food' },
-      { to: '/songs', label: 'Song requests' },
-    ],
-  },
-  '/terrace': {
-    blurb: 'The grill, the sauces and the music. Drag to turn, scroll to zoom.',
-    links: [
-      { to: '/', label: 'Home' },
-      { to: '/room', label: '3D room' },
-      { to: '/gaming', label: 'Gaming slots' },
-      { to: '/order', label: 'Order food' },
-      { to: '/songs', label: 'Song requests' },
-    ],
-  },
-  '/order': {
-    blurb: 'Request what you want on the grill. Items are sorted by guest votes.',
-    links: [
-      { to: '/', label: 'Home' },
-      { to: '/room', label: '3D room' },
-      { to: '/terrace', label: '3D terrace' },
-      { to: '/gaming', label: 'Gaming slots' },
-      { to: '/songs', label: 'Song requests' },
-    ],
-  },
-  '/songs': {
-    blurb: 'Paste a YouTube or Spotify link and add it to the party playlist.',
-    links: [
-      { to: '/', label: 'Home' },
-      { to: '/order', label: 'Order food' },
-      { to: '/gaming', label: 'Gaming slots' },
-      { to: '/room', label: '3D room' },
-      { to: '/terrace', label: '3D terrace' },
-    ],
-  },
-  '/feedback': {
-    blurb: 'Tell us how the BBQ was. Your answers help us make the next one better.',
-    links: [
-      { to: '/', label: 'Home' },
-      { to: '/order', label: 'Order food' },
-      { to: '/songs', label: 'Song requests' },
-      { to: '/gaming', label: 'Gaming slots' },
-      { to: '/terrace', label: '3D terrace' },
-    ],
-  },
+// Footer text for each event page. The links are shared on every page.
+const BLURBS = {
+  '/gaming': 'Book a one-hour gaming PC slot. 10 AM to 5 PM.',
+  '/room': 'A 3D look inside the party room. Drag to turn, scroll to zoom.',
+  '/terrace': 'The grill, the sauces and the music. Drag to turn, scroll to zoom.',
+  '/order': 'Request what you want on the grill. Items are sorted by guest votes.',
+  '/songs': 'Paste a YouTube or Spotify link and add it to the party playlist.',
+  '/feedback': 'Tell us how the BBQ was. Your answers help us make the next one better.',
 };
 
-const DEFAULT_FOOTER = {
-  blurb: 'One-hour slots. 10 AM to 5 PM.',
-  links: [
-    { to: '/', label: 'Home' },
-    { to: '/room', label: '3D room' },
-    { to: '/terrace', label: '3D terrace' },
-  ],
-};
+const DEFAULT_BLURB = 'One-hour slots. 10 AM to 5 PM.';
 
-function footerFor(pathname) {
-  const key = Object.keys(FOOTERS).find((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
-  return key ? FOOTERS[key] : DEFAULT_FOOTER;
+const FOOTER_LINKS = [
+  { to: '/room', label: '3D room' },
+  { to: '/terrace', label: '3D terrace' },
+  { to: '/gaming', label: 'Gaming slots' },
+  { to: '/order', label: 'Order' },
+  { to: '/songs', label: 'Songs' },
+  { to: '/feedback', label: 'Feedback' },
+  { to: '/admin', label: 'Staff login' },
+];
+
+function blurbFor(pathname) {
+  const key = Object.keys(BLURBS).find((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+  return key ? BLURBS[key] : DEFAULT_BLURB;
 }
 
 export default function SiteFooter() {
   const { pathname } = useLocation();
-  const footer = footerFor(pathname);
+  const { handleMyPass } = useMyPass();
 
   return (
     <footer className="site-footer">
       <div className="container footer-inner">
         <div className="footer-brand">
           <Logo light />
-          <p>{footer.blurb}</p>
+          <p>{blurbFor(pathname)}</p>
         </div>
         <div className="footer-links">
-          {footer.links.map((link) => (
+          <a href={pathname === '/' ? '#find-pass' : '/pass'} onClick={handleMyPass}>
+            My pass
+          </a>
+          {FOOTER_LINKS.map((link) => (
             <Link key={link.to} to={link.to}>
               {link.label}
             </Link>

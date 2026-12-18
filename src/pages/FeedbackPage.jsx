@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, KeyRound, Send, ShieldCheck } from 'lucide-react';
-import Logo from '../components/Logo.jsx';
+import SiteHeader from '../components/SiteHeader.jsx';
 import SiteFooter from '../components/SiteFooter.jsx';
 import { api } from '../lib/api.js';
 
@@ -140,15 +140,7 @@ export default function FeedbackPage() {
         <div className="hero-blob hero-blob-two" />
       </div>
 
-      <header className="site-nav">
-        <div className="container nav-inner">
-          <Logo />
-          <Link className="btn btn-dark btn-sm" to="/">
-            <ArrowLeft size={16} aria-hidden="true" />
-            Home
-          </Link>
-        </div>
-      </header>
+      <SiteHeader />
 
       <main className="room-main container feedback-main">
         <div className="room-head">

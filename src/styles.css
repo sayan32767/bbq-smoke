@@ -505,6 +505,7 @@ ul {
   display: flex;
   align-items: center;
   gap: 34px;
+  white-space: nowrap;
 }
 
 .nav-links a {
@@ -526,8 +527,32 @@ ul {
   transition: right 0.2s ease;
 }
 
-.nav-links a:hover::after {
+.nav-links a:hover::after,
+.nav-links a.is-active::after {
   right: 0;
+}
+
+.nav-links a.is-active {
+  color: var(--orange-dark);
+}
+
+@media (min-width: 1100px) {
+  .site-nav .nav-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  .site-nav .nav-brand-group {
+    justify-self: start;
+  }
+
+  .site-nav .nav-links {
+    justify-self: center;
+  }
+
+  .site-nav .nav-actions {
+    justify-self: end;
+  }
 }
 
 .nav-brand-group {
@@ -539,13 +564,16 @@ ul {
 .nav-actions {
   display: flex;
   align-items: center;
+  flex: none;
   gap: 10px;
 }
 
 .nav-staff-link {
   display: inline-flex;
   align-items: center;
+  flex: none;
   gap: 6px;
+  white-space: nowrap;
   height: 40px;
   padding: 0 14px;
   border: 2px solid var(--br-ink, var(--ink));
@@ -4978,128 +5006,7 @@ ul {
     width: min(1180px, 100% - 36px);
   }
 
-  .site-nav {
-    padding: 17px 0;
-  }
-
-  .nav-links {
-    display: none;
-  }
-
-  .nav-toggle {
-    display: inline-flex;
-  }
-
-  .nav-staff-link {
-    display: none;
-  }
-
-  .my-pass-icon {
-    display: none;
-  }
-
-  .btn.btn-dark.btn-sm.is-checking .my-pass-text {
-    display: none;
-  }
-
-  .mobile-drawer-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 60;
-    display: block;
-    background: rgba(20, 32, 24, 0.5);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.22s ease;
-  }
-
-  .mobile-drawer-backdrop.is-open {
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  .mobile-drawer {
-    position: fixed;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    z-index: 70;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    width: min(320px, 86vw);
-    padding: 18px 18px 24px;
-    overflow-y: auto;
-    background: var(--br-cream, var(--cream));
-    border-right: 3px solid var(--br-ink, var(--ink));
-    box-shadow: 18px 0 40px -20px rgba(20, 32, 24, 0.55);
-    transform: translateX(-100%);
-    visibility: hidden;
-    transition: transform 0.22s ease, visibility 0s linear 0.22s;
-  }
-
-  .mobile-drawer.is-open {
-    transform: translateX(0);
-    visibility: visible;
-    transition: transform 0.22s ease, visibility 0s linear 0s;
-  }
-
-  .mobile-drawer-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding-bottom: 16px;
-    margin-bottom: 10px;
-    border-bottom: 2px solid rgba(20, 32, 24, 0.14);
-  }
-
-  .mobile-drawer-close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-    width: 38px;
-    height: 38px;
-    padding: 0;
-    border: 2px solid var(--br-ink, var(--ink));
-    border-radius: 999px;
-    background: transparent;
-    color: var(--br-ink, var(--ink));
-    cursor: pointer;
-  }
-
-  .mobile-drawer-links {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-  }
-
-  .mobile-drawer-links a {
-    display: block;
-    padding: 15px 4px;
-    border: 0;
-    border-bottom: 1.5px dashed rgba(20, 32, 24, 0.22);
-    border-radius: 0;
-    background: none;
-    color: var(--br-ink, var(--ink));
-    font-family: var(--font-body);
-    font-size: 1.02rem;
-    font-weight: 700;
-    line-height: 1.2;
-    text-decoration: none;
-    transition: color 0.16s ease, padding-left 0.16s ease;
-  }
-
-  .mobile-drawer-links a:last-child {
-    border-bottom: 0;
-  }
-
-  .mobile-drawer-links a:hover,
-  .mobile-drawer-links a:focus-visible {
-    padding-left: 10px;
-    color: var(--br-orange, var(--orange));
-  }
+  /* Header and drawer rules are in the max-width: 1099px block below. */
 
   .hero {
     padding: 122px 0 68px;
@@ -5775,7 +5682,7 @@ ul {
   }
 }
 
-@media (max-width: 780px) and (prefers-reduced-motion: reduce) {
+@media (max-width: 1099px) and (prefers-reduced-motion: reduce) {
   .mobile-drawer,
   .mobile-drawer.is-open {
     transition: none;
@@ -6878,10 +6785,10 @@ ul {
   .guest-table tbody tr:hover {
     display: flex;
     flex-direction: column;
-    gap: 11px;
-    padding: 16px 15px;
+    gap: 14px;
+    padding: 20px 18px;
     border: 1.5px solid #e8dfd0;
-    border-radius: 12px;
+    border-radius: 14px;
     background: var(--paper);
     box-shadow: none;
   }
@@ -6891,7 +6798,7 @@ ul {
   .guest-table td:last-child {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 4px;
     padding: 0;
     border: 0;
     text-align: left;
@@ -6900,14 +6807,51 @@ ul {
   .guest-table td::before {
     content: attr(data-label);
     color: #8e8374;
-    font-size: 0.62rem;
+    font-size: 0.7rem;
     font-weight: 800;
     letter-spacing: 0.09em;
     text-transform: uppercase;
   }
 
+  .guest-table .avatar {
+    width: 42px;
+    height: 42px;
+    font-size: 0.82rem;
+  }
+
+  .guest-table .guest-cell-copy strong {
+    font-size: 1.02rem;
+  }
+
+  .guest-table .guest-note {
+    font-size: 0.8rem;
+  }
+
+  .guest-table .contact-cell {
+    font-size: 0.9rem;
+  }
+
+  .guest-table .pass-id-chip {
+    padding: 5px 10px;
+    font-size: 0.8rem;
+  }
+
+  .guest-table .duty-chip {
+    padding: 5px 11px;
+    font-size: 0.86rem;
+  }
+
+  .guest-table .badge {
+    padding: 6px 12px;
+    font-size: 0.78rem;
+  }
+
+  .guest-table .status-stack small {
+    font-size: 0.78rem;
+  }
+
   .guest-table td:first-child {
-    padding-bottom: 8px;
+    padding-bottom: 11px;
     border-bottom: 1px dashed #eadfcd;
   }
 
@@ -6934,4 +6878,280 @@ ul {
     white-space: normal;
     gap: 8px;
   }
+}
+
+/* My pass: icon-only back link on phones. */
+@media (max-width: 600px) {
+  .pass-topbar .pass-back-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 2px solid var(--br-ink, var(--ink));
+    border-radius: 999px;
+    background: var(--br-cream, var(--cream));
+    color: var(--br-ink, var(--ink));
+    box-shadow: 2px 2px 0 var(--br-ink, var(--ink));
+    text-decoration: none;
+  }
+
+  .pass-topbar .pass-back-label {
+    display: none;
+  }
+}
+
+/* Header switches to the mobile menu below desktop width, so tablets and
+   narrow desktop windows never squeeze the nav links into extra rows. */
+@media (max-width: 1099px) {
+  .site-nav {
+    padding: 17px 0;
+  }
+
+  .nav-links {
+    display: none;
+  }
+
+  .nav-toggle {
+    display: inline-flex;
+  }
+
+  .site-nav .nav-home-btn {
+    display: none;
+  }
+
+  .nav-staff-link {
+    display: none;
+  }
+
+  .my-pass-icon {
+    display: none;
+  }
+
+  .btn.btn-dark.btn-sm.is-checking .my-pass-text {
+    display: none;
+  }
+
+  .mobile-drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: block;
+    background: rgba(20, 32, 24, 0.5);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+
+  .mobile-drawer-backdrop.is-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .mobile-drawer {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 70;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: min(320px, 86vw);
+    padding: 18px 18px 24px;
+    overflow-y: auto;
+    background: var(--br-cream, var(--cream));
+    border-right: 3px solid var(--br-ink, var(--ink));
+    border-radius: 0 22px 22px 0;
+    box-shadow: 18px 0 40px -20px rgba(20, 32, 24, 0.55);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.22s ease, visibility 0s linear 0.22s;
+  }
+
+  .mobile-drawer.is-open {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform 0.22s ease, visibility 0s linear 0s;
+  }
+
+  .mobile-drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 16px;
+    margin-bottom: 10px;
+    border-bottom: 2px solid rgba(20, 32, 24, 0.14);
+  }
+
+  .mobile-drawer-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: 2px solid var(--br-ink, var(--ink));
+    border-radius: 999px;
+    background: transparent;
+    color: var(--br-ink, var(--ink));
+    cursor: pointer;
+  }
+
+  .mobile-drawer-links {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .mobile-drawer-eyebrow {
+    margin: 6px 4px 6px;
+    color: #7a6f5c;
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .mobile-drawer-links a.mobile-drawer-link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 11px;
+    border: 2px solid transparent;
+    border-radius: 14px;
+    background: transparent;
+    color: var(--br-ink, var(--ink));
+    font-family: var(--font-body);
+    font-size: 0.97rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-decoration: none;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+  }
+
+  .mobile-drawer-link-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+    background: rgba(20, 32, 24, 0.07);
+    color: var(--br-ink, var(--ink));
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+
+  .mobile-drawer-links a.mobile-drawer-link:hover,
+  .mobile-drawer-links a.mobile-drawer-link:focus-visible {
+    background: rgba(255, 216, 74, 0.4);
+  }
+
+  .mobile-drawer-links a.mobile-drawer-link.is-active {
+    border-color: var(--br-ink, var(--ink));
+    background: var(--br-cream, var(--cream));
+    box-shadow: 2px 2px 0 var(--br-ink, var(--ink));
+  }
+
+  .mobile-drawer-links a.mobile-drawer-link.is-active .mobile-drawer-link-icon {
+    background: var(--br-yellow, var(--gold));
+    color: var(--br-ink, var(--ink));
+  }
+
+  .mobile-drawer-links a.mobile-drawer-link.is-admin {
+    margin-top: 8px;
+    border-top: 1.5px dashed rgba(20, 32, 24, 0.22);
+    border-radius: 0 0 14px 14px;
+    color: #6b6454;
+  }
+
+  .mobile-drawer-links a.mobile-drawer-link.is-admin .mobile-drawer-link-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: transparent;
+  }
+
+}
+
+@media (min-width: 1100px) and (max-width: 1320px) {
+  .nav-inner {
+    gap: 14px;
+  }
+
+  .nav-links {
+    gap: 20px;
+  }
+
+  .nav-links a {
+    font-size: 0.86rem;
+  }
+
+  .nav-actions {
+    gap: 8px;
+  }
+
+  .nav-staff-link {
+    padding: 0 11px;
+    font-size: 0.78rem;
+  }
+
+  .brand-text strong {
+    font-size: 1.12rem;
+  }
+}
+
+
+.pass-entry-card {
+  width: min(580px, calc(100% - 32px));
+}
+
+.pass-entry-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.pass-entry-form input {
+  height: 50px;
+  padding: 0 14px;
+  border: 1.5px solid #dfd2bd;
+  border-radius: 14px;
+  background: #fcf8f2;
+  font-size: 0.95rem;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.pass-entry-form input:focus {
+  outline: none;
+  border-color: var(--orange);
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(232, 93, 42, 0.13);
+}
+
+.pass-entry-form .btn {
+  justify-content: center;
+  width: 100%;
+  height: 50px;
+}
+
+.pass-entry-card .field-error {
+  margin: 8px 0 4px;
+}
+
+.pass-entry-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 18px;
+}
+
+.nav-staff-link svg {
+  flex: none;
 }

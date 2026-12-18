@@ -94,6 +94,7 @@ export default function App() {
     <>
       <Routes>
       <Route path="/" element={<HomePage />} />
+      <Route path="/pass" element={<PassPage />} />
       <Route path="/pass/:token" element={<PassPage />} />
       <Route
         path="/room"

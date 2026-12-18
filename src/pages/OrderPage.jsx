@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Check, Minus, Plus, RefreshCw, Users } from 'lucide-react';
-import Logo from '../components/Logo.jsx';
+import SiteHeader from '../components/SiteHeader.jsx';
 import SiteFooter from '../components/SiteFooter.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { api } from '../lib/api.js';
@@ -133,15 +133,7 @@ export default function OrderPage() {
 
   return (
     <div className="home room-page">
-      <header className="site-nav">
-        <div className="container nav-inner">
-          <Logo />
-          <Link className="btn btn-dark btn-sm" to="/">
-            <ArrowLeft size={16} aria-hidden="true" />
-            Home
-          </Link>
-        </div>
-      </header>
+      <SiteHeader />
 
       <main className="room-main container">
         <div className="room-head">

@@ -296,6 +296,16 @@ function guestFromPass(value) {
   return { guest };
 }
 
+// Light check for the pass entry page: return only the guest name for a pass code.
+app.post('/api/pass/name', asyncHandler(async (req, res) => {
+  const code = passCodeFrom(req.body?.code);
+  if (!code) return res.status(400).json({ error: 'Enter your guest pass code.' });
+  const guest = findGuestByToken(code);
+  if (!guest) return res.status(404).json({ error: 'We could not find a pass with this code.' });
+  if (guest.revokedAt) return res.status(410).json({ error: 'This pass was cancelled.' });
+  return res.json({ name: guest.name });
+}));
+
 // Feedback is open only to guests who checked out. A revoked pass, or a guest
 // who did not check out yet, cannot open the form.
 function feedbackGuest(value) {

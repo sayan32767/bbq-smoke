@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   CalendarPlus,
@@ -23,6 +23,7 @@ import {
   api,
   ApiError,
   copyText,
+  extractPassCode,
   eventLocationLabel,
   formatDate,
   formatDateTime,
@@ -33,15 +34,31 @@ import {
 import chickenImage from '../assets/bbq-chicken.webp';
 import posterImage from '../assets/bbq-poster.webp';
 
+function removeSavedPass(token) {
+  try {
+    if (token && window.localStorage.getItem('bbq_pass_code') === token) {
+      window.localStorage.removeItem('bbq_pass_code');
+      window.dispatchEvent(new Event('bbq-pass-changed'));
+    }
+  } catch {
+    // Storage may be blocked in private mode.
+  }
+}
+
 export default function PassPage() {
   const { token } = useParams();
+  const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [codeInput, setCodeInput] = useState('');
+  const [codeError, setCodeError] = useState('');
+  const [checkingCode, setCheckingCode] = useState(false);
   const { notify } = useToast();
 
   useEffect(() => {
+    if (!token) return undefined;
     let active = true;
     setLoading(true);
     setError(null);
@@ -52,7 +69,10 @@ export default function PassPage() {
           setData(result);
           // Remember this pass on this device so the gaming page can use it.
           try {
-            if (result?.guest?.token) window.localStorage.setItem('bbq_pass_code', result.guest.token);
+            if (result?.guest?.token) {
+              window.localStorage.setItem('bbq_pass_code', result.guest.token);
+              window.dispatchEvent(new Event('bbq-pass-changed'));
+            }
           } catch {
             // Storage may be blocked in private mode. The guest can paste the code.
           }
@@ -60,8 +80,10 @@ export default function PassPage() {
       })
       .catch((err) => {
         if (active) {
+          const status = err instanceof ApiError ? err.status : 0;
+          if (status === 404 || status === 410) removeSavedPass(token);
           setError({
-            status: err instanceof ApiError ? err.status : 0,
+            status,
             message: err.message || 'This pass could not be loaded.',
           });
         }
@@ -75,9 +97,78 @@ export default function PassPage() {
   }, [token]);
 
   useEffect(() => {
-    if (data?.event?.eventName) document.title = `Your pass · ${data.event.eventName}`;
+    if (!token) document.title = 'My pass · Smoke & Sizzle';
+    else if (data?.event?.eventName) document.title = `Your pass · ${data.event.eventName}`;
     else document.title = 'Your pass · Smoke & Sizzle';
-  }, [data]);
+  }, [data, token]);
+
+  async function handlePassLookup(e) {
+    e.preventDefault();
+    const code = extractPassCode(codeInput);
+    if (!code) {
+      setCodeError('Enter the pass code printed on your pass.');
+      return;
+    }
+    setCodeError('');
+    setCheckingCode(true);
+    try {
+      await api('/api/pass/name', { method: 'POST', body: { code } });
+      navigate(`/pass/${encodeURIComponent(code)}`);
+    } catch (err) {
+      setCodeError(err?.message || 'This pass could not be found. Check the code and try again.');
+    } finally {
+      setCheckingCode(false);
+    }
+  }
+
+  if (!token) {
+    return (
+      <div className="pass-error-page pass-entry-page">
+        <div className="pass-error-top">
+          <Logo />
+        </div>
+        <div className="pass-error-card pass-entry-card">
+          <span className="pass-error-icon">
+            <Ticket size={30} aria-hidden="true" />
+          </span>
+          <p className="eyebrow">My pass</p>
+          <h1>Enter your pass code</h1>
+          <p>Paste the pass code printed under the QR on your pass. You can also paste the full pass link.</p>
+          <form className="pass-entry-form" onSubmit={handlePassLookup} noValidate>
+            <label className="sr-only" htmlFor="pass-entry-code">
+              Pass code
+            </label>
+            <input
+              id="pass-entry-code"
+              type="text"
+              value={codeInput}
+              onChange={(e) => {
+                setCodeInput(e.target.value);
+                if (codeError) setCodeError('');
+              }}
+              placeholder="Paste your code here"
+              autoComplete="off"
+              spellCheck="false"
+              aria-invalid={Boolean(codeError)}
+              aria-describedby={codeError ? 'pass-entry-error' : undefined}
+            />
+            <button type="submit" className="btn btn-primary" disabled={checkingCode}>
+              {checkingCode ? 'Checking…' : 'Open my pass'}
+            </button>
+          </form>
+          {codeError ? (
+            <p className="field-error" id="pass-entry-error" role="alert">
+              {codeError}
+            </p>
+          ) : null}
+          <Link to="/" className="text-link text-link-muted pass-entry-back">
+            <ArrowLeft size={16} aria-hidden="true" />
+            Back to the event
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   async function handleCopy() {
     try {
@@ -127,7 +218,7 @@ export default function PassPage() {
                 ? 'Check the pass code for typos. It is the long code printed under the QR on your pass.'
                 : error?.message || 'Try again in a moment.'}
           </p>
-          <Link to="/#find-pass" className="btn btn-primary">
+          <Link to="/pass" className="btn btn-primary">
             <ArrowLeft size={18} aria-hidden="true" />
             Try another pass code
           </Link>
@@ -154,9 +245,9 @@ export default function PassPage() {
       <header className="pass-topbar">
         <div className="container pass-topbar-inner">
           <Logo />
-          <Link to="/" className="text-link text-link-muted">
+          <Link to="/" className="text-link text-link-muted pass-back-link" aria-label="Back to the event">
             <ArrowLeft size={16} aria-hidden="true" />
-            Back to the event
+            <span className="pass-back-label">Back to the event</span>
           </Link>
         </div>
       </header>

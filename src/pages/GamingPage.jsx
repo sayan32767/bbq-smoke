@@ -19,7 +19,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import Logo from '../components/Logo.jsx';
+import SiteHeader from '../components/SiteHeader.jsx';
 import SiteFooter from '../components/SiteFooter.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { useAuth } from '../auth.jsx';
@@ -56,20 +56,6 @@ function GameArt({ game, className = 'game-card-img' }) {
     <span className="game-card-art" aria-hidden="true">
       <Icon size={48} strokeWidth={1.6} />
     </span>
-  );
-}
-
-function SiteNav() {
-  return (
-    <header className="site-nav">
-      <div className="container nav-inner">
-        <Logo />
-        <Link className="btn btn-dark btn-sm" to="/">
-          <ArrowLeft size={16} aria-hidden="true" />
-          Home
-        </Link>
-      </div>
-    </header>
   );
 }
 
@@ -899,7 +885,7 @@ export default function GamingPage() {
 
   return (
     <div className="home gaming-page">
-      <SiteNav />
+      <SiteHeader />
       <main className="gaming-main container">{body}</main>
       <SiteFooter />
     </div>
