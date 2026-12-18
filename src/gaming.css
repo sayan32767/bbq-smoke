@@ -1,6 +1,8 @@
 /* Guest duty column */
-.guest-table {
-  min-width: 980px;
+@media (min-width: 601px) {
+  .guest-table {
+    min-width: 980px;
+  }
 }
 
 .guest-duty {
@@ -644,7 +646,8 @@
   font-weight: 600;
 }
 
-.gaming-confirm-list {
+.gaming-summary-list.gaming-confirm-list {
+  width: 100%;
   max-width: 520px;
   margin: 0 auto 22px;
   text-align: left;
@@ -1117,4 +1120,36 @@
 
 .mini-ticket.is-completed .mini-ticket-status {
   color: #6b6454;
+}
+
+.mini-ticket-cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: 30px;
+  height: 30px;
+  margin-right: 10px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: rgba(30, 43, 36, 0.45);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.mini-ticket-cancel:hover,
+.mini-ticket-cancel:focus-visible {
+  background: rgba(200, 90, 23, 0.12);
+  color: #c85a17;
+}
+
+.mini-ticket-cancel:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.mini-ticket.is-completed .mini-ticket-cancel {
+  display: none;
 }

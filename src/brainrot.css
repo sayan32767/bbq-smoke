@@ -32,6 +32,63 @@
   color: var(--br-yellow);
 }
 
+/* ------------------------------ Back to top ------------------------------- */
+.back-to-top {
+  position: fixed;
+  right: max(24px, env(safe-area-inset-right));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 2.5px solid var(--br-ink);
+  border-radius: 50%;
+  background: var(--br-yellow);
+  color: var(--br-ink);
+  box-shadow: 3px 3px 0 var(--br-ink);
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.back-to-top:hover,
+.back-to-top:focus-visible {
+  background: var(--br-orange);
+  transform: translateY(-2px);
+}
+
+.back-to-top:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--br-ink);
+}
+
+@media (max-width: 900px) {
+  .back-to-top {
+    right: auto;
+    left: 50%;
+    bottom: max(18px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+  }
+
+  .back-to-top:hover,
+  .back-to-top:focus-visible {
+    transform: translate(-50%, -2px);
+  }
+
+  .back-to-top:active {
+    transform: translate(calc(-50% + 2px), 2px);
+  }
+}
+
+@media (max-width: 600px) {
+  .back-to-top {
+    bottom: 14px;
+    width: 44px;
+    height: 44px;
+  }
+}
+
 /* --------------------------------- Buttons --------------------------------- */
 .btn {
   border: 2px solid var(--br-ink);

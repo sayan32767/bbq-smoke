@@ -16,6 +16,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Swords,
+  Trash2,
   X,
 } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
@@ -149,7 +150,7 @@ function slotStatus(slot, eventDate) {
   return 'upcoming';
 }
 
-function GamesScreen({ games, loadingGames, gaming, loadingGaming, gamingError, onRefresh, myBookings, eventDate, verifiedGuest }) {
+function GamesScreen({ games, loadingGames, gaming, loadingGaming, gamingError, onRefresh, myBookings, eventDate, verifiedGuest, onCancelBooking, cancellingId }) {
   const navigate = useNavigate();
   const freeCount = gaming ? gaming.slots.filter((item) => item.available).length : null;
 
@@ -187,6 +188,20 @@ function GamesScreen({ games, loadingGames, gaming, loadingGaming, gamingError, 
                       {status === 'completed' ? 'Done' : status === 'live' ? 'Live now' : 'Upcoming'}
                     </span>
                   </div>
+                  <button
+                    type="button"
+                    className="mini-ticket-cancel"
+                    disabled={cancellingId === b.id}
+                    onClick={() => onCancelBooking(b)}
+                    title="Cancel this booking"
+                    aria-label={`Cancel the ${slotLabel(b.slot)} booking`}
+                  >
+                    {cancellingId === b.id ? (
+                      <span className="spinner" aria-hidden="true" />
+                    ) : (
+                      <Trash2 size={15} aria-hidden="true" />
+                    )}
+                  </button>
                 </article>
               );
             })}
@@ -600,6 +615,7 @@ export default function GamingPage() {
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const [freeingId, setFreeingId] = useState(null);
+  const [cancellingId, setCancellingId] = useState(null);
 
   const cleanPath = location.pathname.replace(/\/+$/, '');
   const parts = cleanPath.split('/').filter(Boolean);
@@ -732,6 +748,27 @@ export default function GamingPage() {
     }
   }
 
+  async function handleCancelBooking(booking) {
+    if (!booking || !passCode) return false;
+    setCancellingId(booking.id);
+    try {
+      const data = await api(`/api/gaming/bookings/${encodeURIComponent(booking.id)}`, {
+        method: 'DELETE',
+        body: { code: passCode },
+      });
+      if (Array.isArray(data?.slots)) setGaming({ slots: data.slots });
+      setMyBookings((prev) => prev.filter((item) => item.id !== booking.id));
+      notify(`Cancelled the ${slotLabel(booking.slot)} slot. It is free again.`, 'success');
+      return true;
+    } catch (err) {
+      notify(err.message || 'Could not cancel this booking.', 'error');
+      loadGaming(true);
+      return false;
+    } finally {
+      setCancellingId(null);
+    }
+  }
+
   async function handleFree(booking) {
     if (!booking) return;
     setFreeingId(booking.id);
@@ -816,6 +853,8 @@ export default function GamingPage() {
         myBookings={myBookings}
         eventDate={event?.date}
         verifiedGuest={verifiedGuest}
+        onCancelBooking={handleCancelBooking}
+        cancellingId={cancellingId}
       />
     );
   } else if (screen === 'slots') {

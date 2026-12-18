@@ -6821,3 +6821,117 @@ ul {
 .duty-chip-remove:hover {
   color: #9b2226;
 }
+
+/* Guest list as cards on phones: no sideways scrolling. */
+@media (max-width: 600px) {
+  .guests-panel .table-wrap {
+    overflow-x: visible;
+  }
+
+  .guest-table {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .guest-table thead {
+    display: none;
+  }
+
+  .panel.guests-panel {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  .panel.guests-panel {
+    padding: 0;
+  }
+
+  .guests-panel .guests-toolbar {
+    margin-bottom: 8px;
+    padding: 0 2px 10px;
+    gap: 9px;
+    border: 0;
+    border-bottom: 1px solid #eadfcd;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .guests-panel .table-meta {
+    padding: 0 2px 8px;
+    border: 0;
+    background: transparent;
+  }
+
+  .guest-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 0;
+  }
+
+  .guest-table tbody tr,
+  .guest-table tbody tr:hover {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    padding: 16px 15px;
+    border: 1.5px solid #e8dfd0;
+    border-radius: 12px;
+    background: var(--paper);
+    box-shadow: none;
+  }
+
+  .guest-table td,
+  .guest-table td:first-child,
+  .guest-table td:last-child {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .guest-table td::before {
+    content: attr(data-label);
+    color: #8e8374;
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+  }
+
+  .guest-table td:first-child {
+    padding-bottom: 8px;
+    border-bottom: 1px dashed #eadfcd;
+  }
+
+  .guest-table td:first-child::before {
+    display: none;
+  }
+
+  .guest-table td.align-right {
+    text-align: left;
+  }
+
+  .guest-table .guest-note {
+    max-width: none;
+    white-space: normal;
+  }
+
+  .guest-table .contact-cell {
+    max-width: none;
+  }
+
+  .guest-table .row-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    white-space: normal;
+    gap: 8px;
+  }
+}

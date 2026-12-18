@@ -499,6 +499,26 @@ app.post('/api/gaming/bookings', asyncHandler(async (req, res) => {
   });
 }));
 
+// A guest can cancel a booking they made with their own pass.
+app.delete('/api/gaming/bookings/:id', asyncHandler(async (req, res) => {
+  const result = guestFromPass(req.body?.code);
+  if (result.error) return res.status(result.status).json({ error: result.error });
+  const booking = findBookingById(req.params.id);
+  if (!booking || booking.guestId !== result.guest.id) {
+    return res.status(404).json({ error: 'Booking not found.' });
+  }
+  deleteGamingBooking(booking.id);
+  logActivity({
+    kind: 'gaming',
+    outcome: 'info',
+    guestId: result.guest.id,
+    guestName: result.guest.name,
+    message: `Gaming slot ${booking.slot} cancelled by ${result.guest.name}.`,
+  });
+  await commit();
+  return res.json({ deleted: true, ...gamingPayload() });
+}));
+
 app.get('/api/event/calendar.ics', (req, res) => {
   const ics = buildIcs(getSettings(), originFor(req));
   res.setHeader('Content-Type', 'text/calendar; charset=utf-8');

@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation, Link } from 'react-router-dom';
 import { useAuth } from './auth.jsx';
 import Logo from './components/Logo.jsx';
+import BackToTop from './components/BackToTop.jsx';
 import HomePage from './pages/HomePage.jsx';
 import PassPage from './pages/PassPage.jsx';
 import LoginPage from './admin/LoginPage.jsx';
@@ -90,7 +91,8 @@ function NotFoundPage() {
 
 export default function App() {
   return (
-    <Routes>
+    <>
+      <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/pass/:token" element={<PassPage />} />
       <Route
@@ -171,6 +173,8 @@ export default function App() {
         </Route>
       </Route>
       <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+      </Routes>
+      <BackToTop />
+    </>
   );
 }
