@@ -160,6 +160,9 @@ export default function SongsPage() {
     }
   }
 
+  // Wait for the song list and the saved-pass check, so the card and the list appear together.
+  const booting = (loading && songs.length === 0) || checkingPass;
+
   return (
     <div className="home room-page">
       <SiteHeader />
@@ -175,7 +178,13 @@ export default function SongsPage() {
           </p>
         </div>
 
-        <section className="admin-card songs-pass-card" style={{ marginBottom: '24px', paddingBlock: '22px' }}>
+        {booting ? (
+          <div className="admin-loading" aria-busy="true">
+            <span className="spinner" aria-label="Loading songs" />
+          </div>
+        ) : (
+          <>
+        <section className="finder-card songs-pass-card">
           {checkingPass ? (
             <div className="admin-loading" aria-busy="true">
               <span className="spinner" aria-label="Checking your pass" />
@@ -329,6 +338,8 @@ export default function SongsPage() {
               );
             })}
           </div>
+        )}
+          </>
         )}
       </main>
 

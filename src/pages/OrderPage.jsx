@@ -136,7 +136,8 @@ export default function OrderPage() {
   }
 
   // Wait for both the item list and the saved-pass request, so the tabs and cards appear together.
-  const showSpinner = items.length === 0 && (loading || loadingMine);
+  // Keep the spinner on until the item list and the saved-pass request both settle.
+  const showSpinner = loadingMine || (loading && items.length === 0);
 
   return (
     <div className="home room-page">

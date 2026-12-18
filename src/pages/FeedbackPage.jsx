@@ -168,7 +168,7 @@ export default function FeedbackPage() {
           </section>
         ) : (
           <>
-            <section className={`fb-card fb-pass-card${verifiedGuest ? ' fb-pass-card-compact' : ''}`}>
+            <section className={`finder-card fb-pass-card${verifiedGuest ? ' fb-pass-card-compact' : ''}`}>
               {checkingPass ? (
                 <div className="admin-loading" aria-busy="true">
                   <span className="spinner" aria-label="Checking your pass" />

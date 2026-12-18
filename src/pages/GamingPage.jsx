@@ -136,7 +136,7 @@ function slotStatus(slot, eventDate) {
   return 'upcoming';
 }
 
-function GamesScreen({ games, loadingGames, gaming, loadingGaming, gamingError, onRefresh, myBookings, eventDate, verifiedGuest, onCancelBooking, cancellingId }) {
+function GamesScreen({ games, loadingGames, gaming, loadingGaming, gamingError, onRefresh, myBookings, eventDate, verifiedGuest, onCancelBooking, cancellingId, booting }) {
   const navigate = useNavigate();
   const freeCount = gaming ? gaming.slots.filter((item) => item.available).length : null;
 
@@ -153,6 +153,12 @@ function GamesScreen({ games, loadingGames, gaming, loadingGaming, gamingError, 
         </p>
       </div>
 
+      {booting ? (
+        <div className="admin-loading" aria-busy="true">
+          <span className="spinner" aria-label="Loading gaming slots" />
+        </div>
+      ) : (
+        <>
       {verifiedGuest && myBookings.length > 0 ? (
         <section className="ticket-stubs-bar" aria-label="Your booked slots">
           <div className="ticket-stubs-head">
@@ -220,7 +226,7 @@ function GamesScreen({ games, loadingGames, gaming, loadingGaming, gamingError, 
         </button>
       </div>
 
-      {loadingGames && games.length === 0 ? (
+      {(loadingGames && games.length === 0) || (!gaming && loadingGaming) ? (
         <div className="admin-loading" aria-busy="true">
           <span className="spinner" aria-label="Loading games" />
         </div>
@@ -244,12 +250,8 @@ function GamesScreen({ games, loadingGames, gaming, loadingGaming, gamingError, 
             ))}
         </div>
       )}
-
-      {!gaming && loadingGaming ? (
-        <p className="gaming-loading">
-          <span className="spinner" aria-label="Loading slots" />
-        </p>
-      ) : null}
+        </>
+      )}
     </>
   );
 }
@@ -592,6 +594,15 @@ export default function GamingPage() {
   const [gaming, setGaming] = useState(null);
   const [loadingGaming, setLoadingGaming] = useState(true);
   const [gamingError, setGamingError] = useState('');
+  const [checkingSavedPass, setCheckingSavedPass] = useState(() => {
+    try {
+      return Boolean(window.localStorage.getItem(PASS_KEY));
+    } catch {
+      return false;
+    }
+  });
+  const [bookingsSettled, setBookingsSettled] = useState(false);
+  const [booted, setBooted] = useState(false);
   const [event, setEvent] = useState(null);
 
   const [customGame, setCustomGame] = useState('');
@@ -700,20 +711,30 @@ export default function GamingPage() {
     }
     if (saved) {
       setPassCode(saved);
-      verifyPass(saved, true);
+      verifyPass(saved, true).finally(() => setCheckingSavedPass(false));
+    } else {
+      setCheckingSavedPass(false);
     }
   }, [loadGaming, verifyPass]);
 
   // Keep the slots fresh while people book: refresh on focus and every 15 s.
   useEffect(() => {
+    if (checkingSavedPass) return;
     if (!verifiedGuest || !passCode) {
       setMyBookings([]);
+      setBookingsSettled(true);
       return;
     }
     api('/api/gaming/my-bookings', { method: 'POST', body: { code: passCode } })
       .then((data) => setMyBookings(data.bookings || []))
-      .catch(() => setMyBookings([]));
-  }, [verifiedGuest, passCode, gaming]);
+      .catch(() => setMyBookings([]))
+      .finally(() => setBookingsSettled(true));
+  }, [verifiedGuest, passCode, gaming, checkingSavedPass]);
+
+  // Show the booked slots, free slot count, and game list together once all initial loads settle.
+  useEffect(() => {
+    if (!loadingGames && !loadingGaming && !checkingSavedPass && bookingsSettled) setBooted(true);
+  }, [loadingGames, loadingGaming, checkingSavedPass, bookingsSettled]);
 
   useEffect(() => {
     const onFocus = () => loadGaming(true);
@@ -843,6 +864,7 @@ export default function GamingPage() {
         verifiedGuest={verifiedGuest}
         onCancelBooking={handleCancelBooking}
         cancellingId={cancellingId}
+        booting={!booted}
       />
     );
   } else if (screen === 'slots') {

@@ -7118,3 +7118,27 @@ input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='h
 textarea::placeholder {
   color: #8e7b60;
 }
+
+/* Shared finder-style card, matched to the home pass finder ticket */
+.finder-card {
+  border: 2.5px solid var(--br-ink);
+  border-radius: 26px;
+  background: var(--paper);
+  box-shadow: 8px 8px 0 var(--br-ink);
+  padding: 24px 26px;
+}
+
+.songs-pass-card {
+  margin-bottom: 24px;
+}
+
+.finder-card.fb-pass-card-compact {
+  padding: 14px 20px;
+}
+
+@media (max-width: 640px) {
+  .finder-card {
+    padding: 18px 16px;
+    box-shadow: 5px 5px 0 var(--br-ink);
+  }
+}
