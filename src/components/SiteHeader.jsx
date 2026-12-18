@@ -10,6 +10,7 @@ export const NAV_LINKS = [
   { to: '/gaming', label: 'Gaming slots' },
   { to: '/order', label: 'Order' },
   { to: '/songs', label: 'Songs' },
+  { to: '/photos', label: 'Photos' },
   { to: '/feedback', label: 'Feedback' },
 ];
 

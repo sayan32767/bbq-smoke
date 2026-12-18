@@ -9,6 +9,7 @@ const BLURBS = {
   '/terrace': 'The grill, the sauces and the music. Drag to turn, scroll to zoom.',
   '/order': 'Request what you want on the grill. Items are sorted by guest votes.',
   '/songs': 'Paste a YouTube or Spotify link and add it to the party playlist.',
+  '/photos': 'Upload photos from the party and see what other guests shared.',
   '/feedback': 'Tell us how the BBQ was. Your answers help us make the next one better.',
 };
 
@@ -20,6 +21,7 @@ const FOOTER_LINKS = [
   { to: '/gaming', label: 'Gaming slots' },
   { to: '/order', label: 'Order' },
   { to: '/songs', label: 'Songs' },
+  { to: '/photos', label: 'Photos' },
   { to: '/feedback', label: 'Feedback' },
   { to: '/admin', label: 'Staff login' },
 ];

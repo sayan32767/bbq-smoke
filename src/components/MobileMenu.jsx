@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Box, Flame, Gamepad2, House, Lock, Menu, MessageSquareHeart, Music, ShoppingBasket, Ticket, X } from 'lucide-react';
+import { Box, Flame, Gamepad2, House, Images, Lock, Menu, MessageSquareHeart, Music, ShoppingBasket, Ticket, X } from 'lucide-react';
 import Logo from './Logo.jsx';
 import useMyPass from '../lib/useMyPass.js';
 
@@ -10,6 +10,7 @@ const MENU_LINKS = [
   { to: '/gaming', label: 'Gaming slots', icon: Gamepad2 },
   { to: '/order', label: 'Order', icon: ShoppingBasket },
   { to: '/songs', label: 'Songs', icon: Music },
+  { to: '/photos', label: 'Photos', icon: Images },
   { to: '/feedback', label: 'Feedback', icon: MessageSquareHeart },
 ];
 

@@ -684,6 +684,7 @@ export default function HomePage() {
             <Link to="/gaming">Gaming slots</Link>
             <Link to="/order">Order</Link>
             <Link to="/songs">Songs</Link>
+            <Link to="/photos">Photos</Link>
             <Link to="/feedback">Feedback</Link>
             <Link to="/admin">Staff login</Link>
           </div>

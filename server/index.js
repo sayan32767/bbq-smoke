@@ -79,6 +79,7 @@ import {
 import { csvToGuests, guestsToCsv } from './csv.js';
 import { buildIcs, buildQrPayload, formatTimeRange, parseScanPayload, renderPassPngBuffer, renderPassesZipBuffer, passFileName } from './passes.js';
 import { MAIL_LOCAL_ONLY, mailConfigured, sendPassEmail, verifyMailer } from './mailer.js';
+import { isDriveConfigured, listPhotos, getDriveFolderUrl, grantDriveAccess, revokeDriveAccess } from './drive.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -836,6 +837,7 @@ async function updateGuest(req, res, next) {
     }
   }
 
+  const oldEmail = guest.email;
   let nextEmail = guest.email;
   let nextPhone = guest.phone;
   if (req.body?.email !== undefined) nextEmail = cleanEmail(req.body.email);
@@ -844,6 +846,7 @@ async function updateGuest(req, res, next) {
   if (nextEmail !== guest.email || nextPhone !== guest.phone) {
     const duplicate = duplicateGuestMessage(getDb().guests, nextEmail, nextPhone, guest.id);
     if (duplicate) return res.status(409).json({ error: duplicate });
+    const emailChanged = nextEmail !== guest.email;
     guest.email = nextEmail;
     guest.phone = nextPhone;
     changed.push('contact details');
@@ -901,6 +904,7 @@ async function updateGuest(req, res, next) {
     });
   }
 
+  await syncDriveAccess(guest, { oldEmail });
   await commit();
   return res.json({ guest: adminGuest(guest, originFor(req)), stats: getStats() });
 }
@@ -911,6 +915,7 @@ app.delete('/api/admin/guests/:id', asyncHandler(async (req, res) => {
   const guest = findGuestById(req.params.id);
   if (!guest) return res.status(404).json({ error: 'Guest not found.' });
 
+  await syncDriveAccess(guest, { remove: true });
   deleteGuest(guest.id);
   logActivity({
     kind: 'guest',
@@ -1488,6 +1493,95 @@ app.post('/api/admin/clear-database', asyncHandler(async (req, res) => {
   return res.json({ ok: true, removedGuests: removed.guests, removedActivity: removed.activity });
 }));
 
+/* ------------------------------ Photo wall ------------------------------ */
+
+// Single place that decides whether a guest should have Google Drive upload
+// access, and grants or revokes it accordingly. Call this after any change
+// to a guest's status, email, or deletion. oldEmail is the previous email
+// when it changed. remove forces revoke (used on delete).
+// In-memory cache of emails that already have Drive writer access.
+// Cleared on server restart, so the first check after restart re-grants.
+const grantedEmails = new Set();
+
+async function syncDriveAccess(guest, { oldEmail = null, remove = false } = {}) {
+  if (oldEmail && oldEmail !== guest.email) {
+    grantedEmails.delete(String(oldEmail).trim().toLowerCase());
+    try {
+      await revokeDriveAccess(oldEmail);
+    } catch (err) {
+      console.warn('Drive access revoke failed:', err.message);
+    }
+  }
+  if (!guest.email) return;
+  const email = String(guest.email).trim().toLowerCase();
+  const eligible = !remove && !guest.revokedAt;
+  if (!eligible) {
+    grantedEmails.delete(email);
+    try {
+      await revokeDriveAccess(guest.email);
+    } catch (err) {
+      console.warn('Drive access revoke failed:', err.message);
+    }
+    return;
+  }
+  // Skip the Google call if access was already granted.
+  if (grantedEmails.has(email)) return;
+  try {
+    const ok = await grantDriveAccess(guest.email);
+    if (ok) grantedEmails.add(email);
+  } catch (err) {
+    console.warn('Drive access grant failed:', err.message);
+  }
+}
+
+
+app.post('/api/photos/verify', asyncHandler(async (req, res) => {
+  const passCode = passCodeFrom(req.body?.code);
+  if (!passCode) {
+    return res.status(400).json({ error: 'Enter your guest pass code.', code: 'code-required', passCode: '' });
+  }
+  const guest = findGuestByToken(passCode);
+  if (!guest) {
+    return res.status(404).json({ error: 'We could not find a pass with this code. Check the code on your pass.', code: 'not-found', passCode });
+  }
+  if (guest.revokedAt) {
+    return res.status(403).json({ error: 'This pass was cancelled. Ask the host to restore it.', code: 'revoked', passCode });
+  }
+
+  await syncDriveAccess(guest);
+
+  return res.json({
+    guest: { name: guest.name },
+    passCode,
+    uploadUrl: getDriveFolderUrl(),
+  });
+}));
+
+app.get('/api/photos', asyncHandler(async (req, res) => {
+  if (!isDriveConfigured()) {
+    return res.status(503).json({ error: 'The photo wall is not set up yet.' });
+  }
+  const pageSize = Math.min(48, Math.max(1, Number(req.query.pageSize) || 24));
+  const pageToken = cleanString(req.query.pageToken, 2000);
+  try {
+    const data = await listPhotos({ pageSize, pageToken });
+    data.photos = data.photos.filter((photo) => photo.mimeType !== 'image/svg+xml');
+    const guestsByEmail = new Map(
+      (getDb().guests || [])
+        .filter((guest) => guest.email)
+        .map((guest) => [String(guest.email).trim().toLowerCase(), guest.name])
+    );
+    data.photos = data.photos.map((photo) => {
+      if (photo.uploader) return photo;
+      const name = guestsByEmail.get(String(photo.ownerEmail || '').trim().toLowerCase());
+      return name ? { ...photo, uploader: name } : photo;
+    });
+    return res.json(data);
+  } catch (err) {
+    return res.status(err.status || 502).json({ error: err.message || 'Could not load photos.' });
+  }
+}));
+
 app.use('/api', (req, res) => {
   res.status(404).json({ error: 'API route not found.' });
 });
@@ -1514,7 +1608,7 @@ app.use((error, req, res, next) => {
 });
 
 initStore()
-  .then(() => {
+  .then(async () => {
     app.listen(PORT, HOST, () => {
       if (isUsingDefaultPasscode()) {
         console.warn('No admin passcode is set. Set one before you use the site.');

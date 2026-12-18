@@ -24,6 +24,7 @@ const GamingPage = lazy(() => import('./pages/GamingPage.jsx'));
 const OrderPage = lazy(() => import('./pages/OrderPage.jsx'));
 const SongsPage = lazy(() => import('./pages/SongsPage.jsx'));
 const FeedbackPage = lazy(() => import('./pages/FeedbackPage.jsx'));
+const PhotosPage = lazy(() => import('./pages/PhotosPage.jsx'));
 import AdminSongsPage from './admin/SongsPage.jsx';
 
 function RoomPageLoader() {
@@ -141,6 +142,14 @@ export default function App() {
         element={
           <Suspense fallback={<GamingPageLoader />}>
             <FeedbackPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/photos"
+        element={
+          <Suspense fallback={<GamingPageLoader />}>
+            <PhotosPage />
           </Suspense>
         }
       />

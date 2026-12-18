@@ -6645,12 +6645,16 @@ ul {
   align-items: center;
   gap: 5px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: #f4efe4;
   border: 1px solid rgba(30, 43, 36, 0.14);
   font-size: 0.78rem;
   font-weight: 700;
   color: #1e2b24;
+  white-space: normal;
+  word-break: break-word;
+  max-width: 100%;
+  line-height: 1.2;
 }
 
 .duty-chip-remove {
@@ -6778,6 +6782,7 @@ ul {
   .guest-table .duty-chip {
     padding: 5px 11px;
     font-size: 0.86rem;
+    border-radius: 8px;
   }
 
   .guest-table .badge {
@@ -7141,4 +7146,363 @@ textarea::placeholder {
     padding: 18px 16px;
     box-shadow: 5px 5px 0 var(--br-ink);
   }
+}
+
+/* ------------------------------- Photo wall ------------------------------- */
+.photos-page {
+  min-height: 100vh;
+}
+
+.photo-upload-card {
+  margin-bottom: 28px;
+}
+
+.photo-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.photo-card-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--br-ink);
+  border-radius: 14px;
+  background: var(--br-yellow);
+  color: var(--br-ink);
+  box-shadow: 2px 2px 0 var(--br-ink);
+}
+
+.photo-card-head .eyebrow {
+  margin: 0 0 2px;
+}
+
+.photo-card-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  font-weight: 640;
+  letter-spacing: -0.015em;
+}
+
+.photo-uploader-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.photo-uploader {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #1b6535;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.photo-picker-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.photo-pick-btn {
+  cursor: pointer;
+}
+
+.photo-pick-btn.is-disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.photo-pick-hint {
+  color: #6f675c;
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.photo-upload-btn {
+  margin-top: 12px;
+}
+
+.photo-picked-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.photo-picked-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: #fffaf0;
+  font-size: 0.84rem;
+}
+
+.photo-picked-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.photo-picked-size {
+  flex: none;
+  color: #6f675c;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.photo-picked-remove {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--br-ink);
+}
+
+.photo-upload-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.photo-upload-note {
+  margin: 10px 0 0;
+  color: #1b6535;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.photo-upload-card .field-error {
+  margin-top: 10px;
+}
+
+.photo-pass-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.photo-pass-row input {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.photo-gallery-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.photo-gallery-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 680;
+}
+
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 14px;
+}
+
+.photo-card {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid var(--br-ink);
+  border-radius: 16px;
+  background: var(--paper);
+  text-align: left;
+  box-shadow: 3px 3px 0 var(--br-ink);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.photo-card:hover,
+.photo-card:focus-visible {
+  transform: translate(-2px, -2px);
+  box-shadow: 5px 5px 0 var(--br-ink);
+}
+
+.photo-thumb-wrap {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: var(--cream);
+  border-bottom: 2px solid var(--br-ink);
+}
+
+.photo-thumb-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.photo-thumb-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: var(--br-muted, #75644e);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.photo-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px 9px;
+}
+
+.photo-uploader-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--br-ink);
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+
+.photo-date {
+  color: #6f675c;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.photo-message-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.photo-load-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 22px;
+}
+
+.photo-load-more-error {
+  margin-top: 14px;
+  text-align: center;
+}
+
+.photo-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(19, 32, 25, 0.86);
+  backdrop-filter: blur(3px);
+}
+
+.photo-lightbox-inner {
+  position: relative;
+  max-width: min(1100px, 96vw);
+  max-height: 94vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.photo-lightbox-inner img {
+  max-width: 100%;
+  max-height: 80vh;
+  border: 2px solid var(--br-yellow);
+  border-radius: 14px;
+  background: #142018;
+  object-fit: contain;
+}
+
+.photo-lightbox-inner p {
+  margin: 0;
+  color: #fff3d2;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.photo-lightbox-close {
+  position: absolute;
+  top: -12px;
+  right: -12px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 2px solid var(--br-ink);
+  border-radius: 50%;
+  background: var(--br-yellow);
+  color: var(--br-ink);
+  box-shadow: 2px 2px 0 var(--br-ink);
+}
+
+@media (max-width: 640px) {
+  .photo-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .photo-card {
+    border-radius: 14px;
+  }
+
+  .photo-gallery-head {
+    flex-wrap: wrap;
+  }
+}
+
+/* Push the footer to the bottom on every event page, even when the page is short. */
+.home {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.home > main {
+  flex: 1;
 }
