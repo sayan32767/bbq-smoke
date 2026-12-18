@@ -6230,19 +6230,6 @@ ul {
   background: #c85a17;
 }
 
-.game-card.game-card-skeleton {
-  min-height: 220px;
-  background: linear-gradient(90deg, #efeae0 25%, #f7f4ed 50%, #efeae0 75%);
-  background-size: 200% 100%;
-  animation: gameShimmer 1.2s infinite linear;
-  border-color: transparent;
-  box-shadow: none;
-  pointer-events: none;
-}
-
-.game-card.game-card-skeleton::after {
-  display: none;
-}
 
 /* Feedback form (event side) */
 .feedback-page {
@@ -6640,54 +6627,6 @@ ul {
   align-items: center;
 }
 
-.songs-pass-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.songs-pass-skeleton-row {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.skeleton-bar {
-  display: block;
-  border-radius: 10px;
-  background: linear-gradient(90deg, #efeae0 25%, #f7f4ed 50%, #efeae0 75%);
-  background-size: 200% 100%;
-  animation: gameShimmer 1.2s infinite linear;
-}
-
-.skeleton-bar-sm {
-  width: 180px;
-  height: 14px;
-}
-
-.skeleton-bar-input {
-  flex: 1 1 240px;
-  height: 42px;
-}
-
-.skeleton-bar-btn {
-  width: 118px;
-  height: 42px;
-}
-
-.skeleton-bar-hint {
-  width: 60%;
-  height: 11px;
-}
-
-@keyframes gameShimmer {
-  0% {
-    background-position: 200% 0;
-  }
-  100% {
-    background-position: -200% 0;
-  }
-}
 
 .duty-input-row {
   display: flex;
@@ -7154,4 +7093,28 @@ ul {
 
 .nav-staff-link svg {
   flex: none;
+}
+
+/* Shared text field theme, copied from the home pass-code finder */
+input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='hidden']):not([type='range']):not([type='color']):not([type='image']),
+textarea {
+  border: 2px solid var(--br-ink);
+  border-radius: 12px;
+  background: var(--cream);
+  color: var(--br-ink);
+  font-weight: 600;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='hidden']):not([type='range']):not([type='color']):not([type='image']):focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--br-ink);
+  background: #fff;
+  box-shadow: 3px 3px 0 var(--br-orange);
+}
+
+input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='hidden']):not([type='range']):not([type='color']):not([type='image'])::placeholder,
+textarea::placeholder {
+  color: #8e7b60;
 }

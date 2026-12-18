@@ -22,6 +22,7 @@ function loadRequestedIds() {
 export default function OrderPage() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMine, setLoadingMine] = useState(true);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState('');
   const [requestedIds, setRequestedIds] = useState(loadRequestedIds);
@@ -66,10 +67,13 @@ export default function OrderPage() {
           })
           .catch(() => {
             setVerifiedGuest(null);
-          });
+          })
+          .finally(() => setLoadingMine(false));
+      } else {
+        setLoadingMine(false);
       }
     } catch {
-      // ignore
+      setLoadingMine(false);
     }
   }, [load]);
 
@@ -131,6 +135,9 @@ export default function OrderPage() {
     }
   }
 
+  // Wait for both the item list and the saved-pass request, so the tabs and cards appear together.
+  const showSpinner = items.length === 0 && (loading || loadingMine);
+
   return (
     <div className="home room-page">
       <SiteHeader />
@@ -147,7 +154,7 @@ export default function OrderPage() {
           </p>
         </div>
 
-        {verifiedGuest ? (
+        {verifiedGuest && !showSpinner && !error ? (
           <div className="filter-pills" role="tablist" aria-label="Order sections" style={{ marginBottom: '18px' }}>
             <button
               type="button"
@@ -180,7 +187,7 @@ export default function OrderPage() {
               </button>
             </div>
 
-            {loading && items.length === 0 ? (
+            {showSpinner ? (
               <div className="admin-loading">
                 <span className="spinner" aria-label="Loading BBQ items" />
               </div>

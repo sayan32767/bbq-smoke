@@ -220,12 +220,13 @@ function GamesScreen({ games, loadingGames, gaming, loadingGaming, gamingError, 
         </button>
       </div>
 
-      <div className="game-grid game-grid-lg" role="group" aria-label="Games">
-        {loadingGames && games.length === 0
-          ? Array.from({ length: 5 }).map((_, idx) => (
-              <div className="game-card game-card-skeleton" key={idx} aria-hidden="true" />
-            ))
-          : games.map((game) => (
+      {loadingGames && games.length === 0 ? (
+        <div className="admin-loading" aria-busy="true">
+          <span className="spinner" aria-label="Loading games" />
+        </div>
+      ) : (
+        <div className="game-grid game-grid-lg" role="group" aria-label="Games">
+          {games.map((game) => (
               <button
                 key={game.id}
                 type="button"
@@ -241,7 +242,8 @@ function GamesScreen({ games, loadingGames, gaming, loadingGaming, gamingError, 
                 </span>
               </button>
             ))}
-      </div>
+        </div>
+      )}
 
       {!gaming && loadingGaming ? (
         <p className="gaming-loading">
