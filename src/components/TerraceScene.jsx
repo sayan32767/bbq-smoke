@@ -385,22 +385,33 @@ export default function TerraceScene() {
     const pointer = new THREE.Vector2();
     let downPos = null;
 
-    function hitGrill(clientX, clientY) {
+    function hitTarget(clientX, clientY) {
       const rect = renderer.domElement.getBoundingClientRect();
       if (!rect.width || !rect.height) return null;
       pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObject(grill, true);
+      const hits = raycaster.intersectObjects([grill, speaker], true);
       if (hits.length === 0) return null;
+      let node = hits[0].object;
+      let kind = 'grill';
+      while (node) {
+        if (node === speaker) {
+          kind = 'speaker';
+          break;
+        }
+        if (node === grill) break;
+        node = node.parent;
+      }
       return {
+        kind,
         x: Math.min(rect.width - 16, Math.max(16, clientX - rect.left)),
         y: Math.max(44, clientY - rect.top - 14),
       };
     }
 
     function onPointerMove(e) {
-      const hit = hitGrill(e.clientX, e.clientY);
+      const hit = hitTarget(e.clientX, e.clientY);
       if (hit) {
         renderer.domElement.style.cursor = 'pointer';
         setHoverTip(hit);
@@ -420,9 +431,10 @@ export default function TerraceScene() {
       const dy = e.clientY - downPos.y;
       downPos = null;
       if (Math.hypot(dx, dy) > 6) return;
-      if (hitGrill(e.clientX, e.clientY)) {
-        navigate('/order');
-      }
+      const hit = hitTarget(e.clientX, e.clientY);
+      if (!hit) return;
+      if (hit.kind === 'speaker') navigate('/songs');
+      else navigate('/order');
     }
 
     function onPointerLeave() {
@@ -461,7 +473,7 @@ export default function TerraceScene() {
     <div className="room-canvas" ref={mountRef} role="img" aria-label="3D view of the host's terrace">
       {hoverTip ? (
         <div className="room-tooltip" style={{ left: `${hoverTip.x}px`, top: `${hoverTip.y}px` }}>
-          Click to order BBQ items
+          {hoverTip.kind === 'speaker' ? 'Click to request songs' : 'Click to order BBQ items'}
         </div>
       ) : null}
     </div>
